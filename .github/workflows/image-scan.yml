@@ -75,7 +75,7 @@ jobs:
             tag_suffix: -cuda
           - image: skquad-terminal-service
           - image: skquad-browser-service
-          - image: skquad-browser-proxy
+          - image: skquad-http-proxy
     env:
       IMAGE_REF: ghcr.io/skquad-ai/${{ matrix.image }}:latest${{ matrix.tag_suffix }}
       REPORT_NAME: ${{ matrix.image }}${{ matrix.tag_suffix }}

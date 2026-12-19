@@ -3,8 +3,8 @@
 The shared egress forward proxy. It is the only network path out of a browser
 pod. With caller rules on, it also decides which hosts each agent pod may
 reach. The chart deploys it as `<release>-http-proxy` in its own namespace,
-and the image is `skquad-http-proxy` (also published as
-`skquad-browser-proxy` until that name is retired); this source folder keeps
+and the image is `skquad-http-proxy` (the old name
+`skquad-browser-proxy` was retired after 0.2.686); this source folder keeps
 its old name.
 
 - Protocol: [`docs/tg6-browser-protocol.md`](../docs/tg6-browser-protocol.md)

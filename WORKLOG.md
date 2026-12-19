@@ -4512,3 +4512,11 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-20 00:35 ACDT — S-467 D7 step 3: stop publishing skquad-browser-proxy (Sherlock)
+
+- Objective: ADR-0029 D7 step 3. The image workflows publish only `skquad-http-proxy`; the old name is retired (last dual-published tag 0.2.686).
+- Files changed: .github/workflows/images.yml (matrix image → skquad-http-proxy, extra_images line removed), .github/workflows/image-scan.yml (scan the new name), charts/skquad/values.yaml + README, browser-proxy/README.md, docs/ci-cd.md, docs/operator-runbook.md, docs/adr/0029-agent-egress-proxy.md (close-out note).
+- Commands: both workflow YAMLs parse; check_browser_proxy_template.sh, check_browser_per_agent_template.sh, check_internal_names.sh, check_docs_freshness.sh all pass.
+- Context: step 2 merged as f6637b59 (#1117); k3s http-proxy verified 2/2 on ghcr.io/skquad-ai/skquad-http-proxy:0.2.684 with curl-through from skquad-browser (http+https 200).
+- Result: PR opened.

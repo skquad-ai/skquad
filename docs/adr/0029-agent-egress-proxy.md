@@ -315,4 +315,6 @@ existing overrides and the build workflows apply unchanged.
 
 The image repository default became `skquad-http-proxy` once the k3s test
 cluster pinned a release published under both names (0.2.684; the first
-was 0.2.668). D7 step 3, retiring the old name, follows.
+was 0.2.668). D7 step 3 retired the old name: releases publish only as
+`skquad-http-proxy`; `skquad-browser-proxy` keeps no new tags after the
+dual-publish window closed at 0.2.686.

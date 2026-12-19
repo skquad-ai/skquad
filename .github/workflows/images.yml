@@ -165,12 +165,13 @@ jobs:
           - component: browser-proxy
             context: .
             dockerfile: browser-proxy/Dockerfile
-            image: skquad-browser-proxy
-            # ADR-0029 D7 step 1 (S-467): publish the same image under the
-            # new name for one release so the chart can switch without
-            # image skew. Step 2 switches the chart to skquad-http-proxy;
-            # step 3 removes this line.
-            extra_images: skquad-http-proxy
+            image: skquad-http-proxy
+            # ADR-0029 D7 (S-467) complete: the chart default and the
+            # published name are both skquad-http-proxy. The old name
+            # skquad-browser-proxy is retired; its last dual-published tag
+            # is 0.2.686 and older builds live under ghcr.io/rossbrigoli
+            # (see docs/ci-cd.md). The component and source folder keep
+            # their old names.
 
     steps:
       - uses: actions/checkout@v7
