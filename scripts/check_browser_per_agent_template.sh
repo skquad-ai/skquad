@@ -376,7 +376,7 @@ assert "self-test: a gateway without the squad browser rule is reported" squad "
 
 # 7. Operator NetworkPolicy names. The names come from the Go constants so
 # a new policy can't be added without this rule noticing.
-mapfile -t NETPOL_NAMES < <(grep -rhoE '^\s*[A-Za-z]+PolicyName\s*=\s*"[^"]+"' \
+mapfile -t NETPOL_NAMES < <(grep -rhoE '^\s*[A-Za-z]+PolicyName(\s+string)?\s*=\s*"[^"]+"' \
   --include='*.go' --exclude='*_test.go' "$DIR/../operator/internal/controller" \
   | sed -E 's/.*"([^"]+)"/\1/' | sort -u)
 netpol_names() { # netpol_names <label> <rendered> [expect-fail]
