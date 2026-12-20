@@ -259,6 +259,56 @@ class ResolveBaseTests(unittest.TestCase):
             self.assertEqual(ws.resolve_workspace_base(), Path("/tmp/skquad-workspaces"))
 
 
+class UnusableMountReportTests(unittest.TestCase):
+    """Issue #1171: a declared but unusable workspace mount is an error."""
+
+    def setUp(self):
+        ws._REPORTED_UNUSABLE_MOUNTS.clear()
+        self.addCleanup(ws._REPORTED_UNUSABLE_MOUNTS.clear)
+
+    def _resolve(self, env):
+        with mock.patch.dict(os.environ, env):
+            os.environ.pop("SKQUAD_WORKSPACE_BASE", None)
+            if "SKQUAD_WORKSPACE_MOUNT_PATH" not in env:
+                os.environ.pop("SKQUAD_WORKSPACE_MOUNT_PATH", None)
+            return ws.resolve_workspace_base()
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write to any directory")
+    def test_read_only_mount_logs_error_once_and_falls_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mount = Path(tmp) / "workspace"
+            mount.mkdir()
+            mount.chmod(0o555)
+            env = {"SKQUAD_WORKSPACE_MOUNT_PATH": str(mount)}
+            try:
+                with self.assertLogs(ws.LOGGER, level="ERROR") as logs:
+                    self.assertEqual(self._resolve(env), Path("/tmp/skquad-workspaces"))
+                    self.assertEqual(self._resolve(env), Path("/tmp/skquad-workspaces"))
+            finally:
+                mount.chmod(0o755)
+            self.assertEqual(len(logs.records), 1, "the error must be logged once per path")
+            record = logs.records[0]
+            self.assertIn("not writable", record.getMessage())
+            self.assertEqual(record.mount_path, str(mount))
+            self.assertEqual(record.mode, "0o555")
+
+    def test_declared_but_missing_mount_logs_error(self):
+        with self.assertLogs(ws.LOGGER, level="ERROR") as logs:
+            self.assertEqual(
+                self._resolve({"SKQUAD_WORKSPACE_MOUNT_PATH": "/nonexistent-skquad-pvc"}),
+                Path("/tmp/skquad-workspaces"),
+            )
+        self.assertIn("not mounted", logs.records[0].getMessage())
+
+    def test_undeclared_mount_falls_back_quietly(self):
+        # Storage-disabled agents get no SKQUAD_WORKSPACE_MOUNT_PATH; /tmp is
+        # their normal workspace, so nothing is logged.
+        with mock.patch.object(ws, "DEFAULT_PVC_MOUNT_PATH", "/nonexistent-skquad-pvc"):
+            with mock.patch.object(ws.LOGGER, "error") as error:
+                self.assertEqual(self._resolve({}), Path("/tmp/skquad-workspaces"))
+        error.assert_not_called()
+
+
 class EnsureTaskDirsTests(unittest.TestCase):
     def test_creates_task_and_scratch_dirs(self):
         with tempfile.TemporaryDirectory() as tmp:
