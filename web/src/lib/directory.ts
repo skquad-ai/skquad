@@ -14,10 +14,19 @@ import type { DashboardUsagePayload, UsageSeries } from "./usage";
 export type AgentBucket = "running" | "idle" | "error";
 export type AgentBucketFilter = "all" | AgentBucket;
 
-export function agentBucket(agent: Pick<DashboardAgent, "id" | "squad_id" | "name" | "status">): AgentBucket {
-  const status = agentStatus({ id: agent.id, squad_id: agent.squad_id, name: agent.name, status: agent.status });
+export function agentBucket(
+  agent: Pick<DashboardAgent, "id" | "squad_id" | "name" | "status" | "pending_approvals">,
+): AgentBucket {
+  const status = agentStatus({
+    id: agent.id,
+    squad_id: agent.squad_id,
+    name: agent.name,
+    status: agent.status,
+    pending_approvals: agent.pending_approvals,
+  });
   if (status === "error") return "error";
-  if (status === "running") return "running";
+  // An agent waiting for approval is mid-work: it counts as running.
+  if (status === "running" || status === "waiting-approval") return "running";
   return "idle";
 }
 

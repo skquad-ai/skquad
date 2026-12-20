@@ -780,7 +780,8 @@ type ConfirmationStore interface {
 	// CreateOrReusePendingConfirmation is the deduplicating create behind
 	// /confirmation/check (ADR-0025 D4.2), atomic per call key
 	// (resource, agent, tool, args_hash). Pending rows for the key
-	// created before freshSince are moved to expired first. Then, when a
+	// created before freshSince are moved to expired first, and their
+	// inbox messages marked read. Then, when a
 	// pending row for the key with the same requested_by remains, the
 	// newest one is returned (ConfirmationReused); otherwise c is
 	// inserted as a new pending row, display included
@@ -798,6 +799,21 @@ type ConfirmationStore interface {
 	// UpdateConfirmationState applies a state transition guarded by the
 	// expected current state; concurrent decision ⇒ ErrConflict.
 	UpdateConfirmationState(ctx context.Context, id string, expectedFrom domain.ConfirmationState, up ConfirmationUpdate) (*domain.PendingConfirmation, error)
+	// ExpirePendingConfirmations closes up to limit pending confirmations
+	// created before createdBefore, oldest first: each moves to expired,
+	// its inbox message (if any) is marked read, and the audit entry
+	// built by audit (when audit is non-nil and returns non-nil) is
+	// written, all in one transaction. Rows another sweep holds are
+	// skipped, so concurrent sweeps never close a row twice. Returns the
+	// rows it expired, in their new state.
+	ExpirePendingConfirmations(ctx context.Context, createdBefore time.Time, limit int, audit func(*domain.PendingConfirmation) *domain.AuditEntry) ([]*domain.PendingConfirmation, error)
+	// CloseConfirmationInboxMessages marks the given inbox messages read
+	// (an answered or expired approval request leaves the owner's unread
+	// list). Already-read and unknown ids are ignored; no audit is written.
+	CloseConfirmationInboxMessages(ctx context.Context, inboxMessageIDs []string) error
+	// CountPendingConfirmationsByAgent returns, for each of the given
+	// agents with at least one, the number of pending confirmations.
+	CountPendingConfirmationsByAgent(ctx context.Context, agentIDs []string) (map[string]int, error)
 
 	// FindLiveStandingGrant returns the live (not revoked, not expired
 	// as of `now`) standing grant for exactly (resource, agent, tool),

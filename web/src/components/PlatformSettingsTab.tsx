@@ -27,6 +27,7 @@ import {
   type PlatformSettingsChanges,
   type PlatformSettingsCurrent,
   type PlatformSettingsFormValues,
+  DEFAULT_APPROVAL_EXPIRY_HOURS,
   diffPlatformSettings,
   formatGatewayKeysResult,
   formatGatewayModelsResult,
@@ -59,6 +60,9 @@ function describeSaved(changes: PlatformSettingsChanges): string {
       `agents get ${r.cpu_request} CPU request / ${r.cpu_limit} limit, ${r.memory_request} memory request / ${r.memory_limit} limit`,
     );
   }
+  if (changes.approval_expiry_hours !== undefined) {
+    parts.push(`approval requests expire after ${changes.approval_expiry_hours} hour(s) without an answer`);
+  }
   return `Saved: ${parts.join("; ")}.`;
 }
 
@@ -90,6 +94,7 @@ export function PlatformSettingsTab() {
       idleMinutes: DEFAULT_IDLE_SCALE_TO_ZERO_MINUTES,
       embedderRuntime: DEFAULT_EMBEDDER_RUNTIME,
       agentResources: defaultAgentResources(),
+      approvalExpiryHours: DEFAULT_APPROVAL_EXPIRY_HOURS,
     }),
   );
   const [loading, setLoading] = useState(true);
@@ -136,6 +141,7 @@ export function PlatformSettingsTab() {
           idleMinutes: -1,
           embedderRuntime: DEFAULT_EMBEDDER_RUNTIME,
           agentResources: defaultAgentResources(),
+          approvalExpiryHours: -1,
         },
         form,
       ),
@@ -245,6 +251,36 @@ export function PlatformSettingsTab() {
         </label>
         {current !== null ? (
           <p className="field-hint">Current platform setting: {current.idleMinutes} minute(s).</p>
+        ) : null}
+      </div>
+
+      <div className="card settings-card platform-card">
+        <h3>Approval requests</h3>
+        <p className="field-hint">
+          When an agent needs approval to run a command or use a tool, the request waits this long for an
+          answer. After that it closes as expired, leaves the Inbox, and the agent has to ask again.
+        </p>
+        <label className="field field-inline" style={{ marginBottom: 0 }}>
+          <span>Expire after</span>
+          <span className="input-with-unit">
+            <input
+              className="input-num"
+              aria-label="Approval requests expire after hours"
+              value={form.approvalExpiryHours}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, approvalExpiryHours: e.target.value.replace(/\D/g, "") }));
+                setNote("");
+                setError("");
+              }}
+              inputMode="numeric"
+              maxLength={3}
+              disabled={loading || saving}
+            />
+            <span className="input-unit">hours without an answer</span>
+          </span>
+        </label>
+        {current !== null ? (
+          <p className="field-hint">Current platform setting: {current.approvalExpiryHours} hour(s).</p>
         ) : null}
       </div>
 

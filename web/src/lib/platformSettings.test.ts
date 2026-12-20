@@ -11,6 +11,7 @@ import {
   hasPlatformSettingsChanges,
   loadPlatformSettings,
   normalizeEmbedderRuntime,
+  parseApprovalExpiryInput,
   reconcileGatewayKeys,
   reconcileGatewayModels,
   savePlatformSettingsChanges,
@@ -33,6 +34,7 @@ const CURRENT: PlatformSettingsCurrent = {
   idleMinutes: 15,
   embedderRuntime: "auto",
   agentResources: defaultAgentResources(),
+  approvalExpiryHours: 48,
 };
 
 describe("diffPlatformSettings", () => {
@@ -117,6 +119,35 @@ describe("diffPlatformSettings", () => {
     expect(hasPlatformSettingsChanges(changes)).toBe(false);
   });
 
+  it("includes only the approval expiry when only that changed", () => {
+    const { changes, errors } = diffPlatformSettings(CURRENT, {
+      ...formFromPlatformSettings(CURRENT),
+      approvalExpiryHours: "72",
+    });
+    expect(errors).toEqual([]);
+    expect(changes).toEqual({ approval_expiry_hours: 72 });
+  });
+
+  it("reports out-of-range or empty approval expiry hours without emitting a change", () => {
+    for (const [raw, message] of [
+      ["0", "Approval requests must expire after 1 to 720 hours."],
+      ["721", "Approval requests must expire after 1 to 720 hours."],
+      ["", "Enter a number of hours for approval requests."],
+    ]) {
+      const { changes, errors } = diffPlatformSettings(CURRENT, {
+        ...formFromPlatformSettings(CURRENT),
+        approvalExpiryHours: raw,
+      });
+      expect(errors).toEqual([message]);
+      expect(hasPlatformSettingsChanges(changes)).toBe(false);
+    }
+  });
+
+  it("parses whole hours only", () => {
+    expect(parseApprovalExpiryInput("1.5")).toEqual({ value: null, error: "Enter whole hours for approval requests." });
+    expect(parseApprovalExpiryInput(" 720 ")).toEqual({ value: 720, error: null });
+  });
+
   it("reports an unknown runtime without emitting a change", () => {
     const { changes, errors } = diffPlatformSettings(CURRENT, {
       ...formFromPlatformSettings(CURRENT),
@@ -146,6 +177,7 @@ describe("loadPlatformSettings", () => {
       idleMinutes: 20,
       embedderRuntime: "vulkan",
       agentResources: defaultAgentResources(),
+      approvalExpiryHours: 48,
     });
     expect(api.apiGet).toHaveBeenCalledTimes(1);
     expect(api.apiGet).toHaveBeenCalledWith("/admin/settings", "tok");
@@ -157,7 +189,14 @@ describe("loadPlatformSettings", () => {
       idleMinutes: 15,
       embedderRuntime: "auto",
       agentResources: defaultAgentResources(),
+      approvalExpiryHours: 48,
     });
+  });
+
+  it("reads the approval request expiry when present", async () => {
+    vi.mocked(api.apiGet).mockResolvedValueOnce({ approval_expiry_hours: 72 });
+    const loaded = await loadPlatformSettings("tok");
+    expect(loaded.approvalExpiryHours).toBe(72);
   });
 
   it("reads the agent resources block when present (S-287)", async () => {
@@ -183,14 +222,24 @@ describe("savePlatformSettingsChanges", () => {
     expect(api.apiPut).toHaveBeenCalledTimes(1);
     expect(api.apiPut).toHaveBeenCalledWith("/admin/settings", "tok", { idle_scale_to_zero_minutes: 45 });
     // Untouched settings survive the merge; changed ones update.
-    expect(updated).toEqual({ idleMinutes: 45, embedderRuntime: "auto", agentResources: defaultAgentResources() });
+    expect(updated).toEqual({
+      idleMinutes: 45,
+      embedderRuntime: "auto",
+      agentResources: defaultAgentResources(),
+      approvalExpiryHours: 48,
+    });
   });
 
   it("merges a runtime-only change without clobbering minutes", async () => {
     vi.mocked(api.apiPut).mockResolvedValueOnce({ embedder_runtime: "cuda" });
     const updated = await savePlatformSettingsChanges("tok", CURRENT, { embedder_runtime: "cuda" });
     expect(api.apiPut).toHaveBeenCalledWith("/admin/settings", "tok", { embedder_runtime: "cuda" });
-    expect(updated).toEqual({ idleMinutes: 15, embedderRuntime: "cuda", agentResources: defaultAgentResources() });
+    expect(updated).toEqual({
+      idleMinutes: 15,
+      embedderRuntime: "cuda",
+      agentResources: defaultAgentResources(),
+      approvalExpiryHours: 48,
+    });
   });
 
   it("merges an agent-resources-only change without clobbering the rest (S-287)", async () => {
@@ -202,7 +251,15 @@ describe("savePlatformSettingsChanges", () => {
       idleMinutes: 15,
       embedderRuntime: "auto",
       agentResources: newResources,
+      approvalExpiryHours: 48,
     });
+  });
+
+  it("merges an approval-expiry-only change without clobbering the rest", async () => {
+    vi.mocked(api.apiPut).mockResolvedValueOnce({ approval_expiry_hours: 24 });
+    const updated = await savePlatformSettingsChanges("tok", CURRENT, { approval_expiry_hours: 24 });
+    expect(api.apiPut).toHaveBeenCalledWith("/admin/settings", "tok", { approval_expiry_hours: 24 });
+    expect(updated).toEqual({ ...CURRENT, approvalExpiryHours: 24 });
   });
 
   it("refuses to PUT an empty change set", async () => {

@@ -356,13 +356,22 @@ expired rows have neither).
 
 | `GET` | `/api/v1/agents/:id/confirmations` | ADR-0028 D5. The agent's confirmations for its chat: every resource, created after the chat's reset point, the newest 50, oldest first, as `{agent_id, confirmations[], etag}`. Anyone who can read the agent may call it. Each row has `id`, `resource_id`, `resource_name`, `tool`, `state`, `can_decide` (the caller passes the same authority check as the decision routes: squad owner for `exec`, resource owner or admin otherwise), `created_at`, `decided_at`, `decided_by_name`, `approver` (`squad_owner` or `resource_owner`) and `approver_name` (that owner's display name, so a reader who cannot decide sees who can); only rows the caller can decide also carry `display`, `exec_argv`, `args_hash` and `denied_reason`. `ETag` (also `etag` in the body) covers the caller and their body; `If-None-Match` → 304; `Cache-Control: private, no-cache`. |
 
+Confirmations nobody answers are moved to `expired` after the approval
+expiry (48 hours by default; `approval_expiry_hours` on `/admin/settings`,
+1 to 720), audited as `confirmation.expired`. Approving, denying or
+expiring a confirmation marks its inbox message read. Agent reads
+(`GET /agents/:id`, `GET /squads/:id/agents`, the dashboard's agents) carry
+`pending_approvals`, the number of the agent's pending confirmations
+(omitted at 0).
+
 `exec` confirmations (ADR-0028 D3) hang off the `system-exec` resource and
 carry `exec_argv`. Only the owner of the agent's squad approves, denies or
 revokes them; `platform_admin` gets 403.
 
 Gateway side (internal listener only): `POST /internal/v1/confirmation/check`
 takes `{resource_id, agent_id, tool, args_hash, display?}`. A check for a
-call that already has a pending row younger than 24 hours (same resource,
+call that already has a pending row younger than 24 hours, or the approval
+expiry when that is shorter (same resource,
 agent, tool, args_hash and owner) returns that row's id with no new row and
 no second inbox message (audit `confirmation.deduplicated`); an older pending
 row is expired and a new one opened. Concurrent checks for one call send one

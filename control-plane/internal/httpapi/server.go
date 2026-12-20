@@ -3486,6 +3486,7 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.attachBrowserStates(r.Context(), squad.ID, agents...)
+	s.attachPendingApprovals(r.Context(), agents...)
 	writeJSON(w, http.StatusOK, agents)
 }
 
@@ -3495,6 +3496,7 @@ func (s *Server) getAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.attachBrowserStates(r.Context(), agent.SquadID, agent)
+	s.attachPendingApprovals(r.Context(), agent)
 	writeJSON(w, http.StatusOK, agent)
 }
 

@@ -60,6 +60,7 @@ func (m *MemoryStore) CreateOrReusePendingConfirmation(_ context.Context, c *dom
 		if row.CreatedAt.Before(freshSince) {
 			row.State = domain.ConfirmationExpired
 			row.UpdatedAt = time.Now().UTC()
+			m.closeInboxMessagesLocked([]string{row.InboxMessageID})
 			continue
 		}
 		if row.RequestedBy != c.RequestedBy {
@@ -289,4 +290,101 @@ func (m *MemoryStore) RevokeStandingGrant(ctx context.Context, id string, at tim
 	g.RevokedAt = &at
 	m.drainPendingAuditsLocked(ctx, g.ResourceID)
 	return cloneStandingGrant(g), nil
+}
+
+// ExpirePendingConfirmations mirrors the Postgres sweep: oldest first,
+// at most limit rows, inbox messages closed under the same lock, then the
+// audit entries recorded.
+func (m *MemoryStore) ExpirePendingConfirmations(ctx context.Context, createdBefore time.Time, limit int, audit func(*domain.PendingConfirmation) *domain.AuditEntry) ([]*domain.PendingConfirmation, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	m.mu.Lock()
+	due := m.oldestPendingLocked(createdBefore, limit)
+	now := time.Now().UTC()
+	out := make([]*domain.PendingConfirmation, 0, len(due))
+	for _, c := range due {
+		c.State = domain.ConfirmationExpired
+		c.UpdatedAt = now
+		m.closeInboxMessagesLocked([]string{c.InboxMessageID})
+		out = append(out, clonePendingConfirmation(c))
+	}
+	m.mu.Unlock()
+	return out, m.recordExpiryAudits(ctx, out, audit)
+}
+
+// oldestPendingLocked returns at most limit pending rows created before
+// the cutoff, oldest first (id breaks ties). Caller holds m.mu.
+func (m *MemoryStore) oldestPendingLocked(createdBefore time.Time, limit int) []*domain.PendingConfirmation {
+	var due []*domain.PendingConfirmation
+	for _, c := range m.pendingConfirms {
+		if c.State == domain.ConfirmationPending && c.CreatedAt.Before(createdBefore) {
+			due = append(due, c)
+		}
+	}
+	sort.Slice(due, func(i, j int) bool {
+		if due[i].CreatedAt.Equal(due[j].CreatedAt) {
+			return due[i].ID < due[j].ID
+		}
+		return due[i].CreatedAt.Before(due[j].CreatedAt)
+	})
+	if len(due) > limit {
+		due = due[:limit]
+	}
+	return due
+}
+
+// recordExpiryAudits records audit(c) for each expired row; a nil audit
+// func or a nil entry records nothing.
+func (m *MemoryStore) recordExpiryAudits(ctx context.Context, expired []*domain.PendingConfirmation, audit func(*domain.PendingConfirmation) *domain.AuditEntry) error {
+	if audit == nil {
+		return nil
+	}
+	for _, c := range expired {
+		entry := audit(c)
+		if entry == nil {
+			continue
+		}
+		if err := m.RecordAudit(ctx, entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CloseConfirmationInboxMessages marks the given inbox messages read.
+func (m *MemoryStore) CloseConfirmationInboxMessages(_ context.Context, inboxMessageIDs []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.closeInboxMessagesLocked(inboxMessageIDs)
+	return nil
+}
+
+// closeInboxMessagesLocked sets read_at on the unread messages among ids.
+// The caller holds m.mu.
+func (m *MemoryStore) closeInboxMessagesLocked(ids []string) {
+	now := time.Now().UTC()
+	for _, id := range ids {
+		if msg, ok := m.inbox[id]; ok && msg.ReadAt == nil {
+			t := now
+			msg.ReadAt = &t
+		}
+	}
+}
+
+// CountPendingConfirmationsByAgent counts pending confirmations per agent.
+func (m *MemoryStore) CountPendingConfirmationsByAgent(_ context.Context, agentIDs []string) (map[string]int, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	want := make(map[string]bool, len(agentIDs))
+	for _, id := range agentIDs {
+		want[id] = true
+	}
+	out := map[string]int{}
+	for _, c := range m.pendingConfirms {
+		if c.State == domain.ConfirmationPending && want[c.AgentID] {
+			out[c.AgentID]++
+		}
+	}
+	return out, nil
 }

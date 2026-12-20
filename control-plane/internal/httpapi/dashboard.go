@@ -91,6 +91,9 @@ type DashboardAgent struct {
 	// Runtime is whether the agent's pod is up (S-473), as on the agent
 	// API. Omitted when the cluster is not read or has no CR for it.
 	Runtime *domain.AgentRuntime `json:"runtime,omitempty"`
+	// PendingApprovals is how many of the agent's approval requests are
+	// waiting for an answer, as on the agent API. Omitted when zero.
+	PendingApprovals int `json:"pending_approvals,omitempty"`
 }
 
 type DashboardSquad struct {
@@ -257,6 +260,7 @@ func (s *Server) dashboardAgents(ctx context.Context, squadID string, squadTasks
 		return nil, err
 	}
 	picks := pickAgentTasks(squadTasks)
+	approvals := s.pendingApprovalCounts(ctx, agents)
 	out := []DashboardAgent{}
 	for _, agent := range agents {
 		da := DashboardAgent{
@@ -272,6 +276,7 @@ func (s *Server) dashboardAgents(ctx context.Context, squadID string, squadTasks
 		if rt, ok := runtimes[agent.ID]; ok {
 			da.Runtime = &rt
 		}
+		da.PendingApprovals = approvals[agent.ID]
 		if p, ok := picks[agent.ID]; ok {
 			da.CurrentTask = toDashboardAgentTask(p.current)
 			da.LastTask = toDashboardAgentTask(p.last)

@@ -4663,6 +4663,31 @@ D
   - Docker: the operator build stage builds, with amd64 and CGO_ENABLED=0.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-21 00:06 ACST — S-496 prompt: agents know their own name and id
+- Objective: a one-agent squad's agent named Mark said "Mark, the Marketing Leader" was its squad-mate. The composed prompt never stated the agent's own name or id, and the platform prompt's "Your squad-mates are" roster listed every agent in the squad, the agent itself included.
+- Files changed:
+  - control-plane/internal/promptcompo/promptcompo.go: new `AgentID` fact and `{{agent.id}}` variable. A platform-trust `<skquad_identity>` block goes just before the agent tier, even when the agent tier is empty: "Your name is <name> and your agent ID is <id>", the role and squad, and that the roster lists the other agents, never it. The block is not a tier, so the tier list and per-tier caps are unchanged.
+  - control-plane/internal/promptcompo/sanitize.go: `neutralizeFacts` drops the `<` of reserved delimiters in fact values rendered into platform-written text (the platform tier and the identity block). Before this, a free-text agent name in `{{squad.roster}}` could close the platform block.
+  - control-plane/internal/promptcompo/platform_prompt.md: "Your squad-mates (not you) are", an empty roster means the squad's only agent, and `<skquad_identity>` counts as trusted text. This adds 55 bytes (about 14 tokens) to the platform tier.
+  - control-plane/internal/httpapi/prompt_handlers.go: `buildSquadRoster` skips the agent itself; `AgentID` is filled in.
+  - Tests: composer (identity placement and text, empty agent tier, no agent, empty roster, forged names, fullwidth delimiters, every Facts field neutralized), handler (one-agent squad, roster without self). Golden file regenerated.
+  - docs/adr/0011-layered-prompt-system.md (D1 block list, D7 agent identity) and docs/security/layered-prompt-threat-model.md (A7).
+- Commands: control-plane `go vet` and `go test ./...`. Read-only check of the live prompt size in the test env: the platform tier is 4,646 of 5,200 tokens.
+- Result: all control-plane tests pass.
+- Next: PR, CI, review by Sherlock, deploy the api-server, then ask the agent who it is.
+## 2026-12-21 00:40 ACDT — S-497 Approval requests expire, close their inbox item, and show "Waiting for approval"
+- Objective: the runner agent seemed hung for minutes; it was waiting on exec approvals nobody saw. Old approval requests stayed pending, and their inbox messages stayed unread after a decision. Ross asked for expiry (48 h default, configurable in platform settings), closing the inbox message, and an agent status that shows it waits for approval. The 5 stale runner requests on the test env were denied by hand first.
+- Files changed:
+  - control-plane/internal/domain/approval_expiry.go: platform setting `approval_expiry_seconds`, default 48 h, 1 to 720 h, `ResolveApprovalExpiry` falls back to the default.
+  - control-plane/internal/storage (storage.go, postgres_confirmations.go, memory_confirmations.go): `ExpirePendingConfirmations` (oldest first, batch, FOR UPDATE SKIP LOCKED, inbox read + audit in one transaction), `CloseConfirmationInboxMessages`, `CountPendingConfirmationsByAgent`; the dedup path's expire step also marks the old row's inbox message read.
+  - control-plane/internal/httpapi/confirmation_expiry.go + cmd/api/main.go: sweep each minute on every replica, audit `confirmation.expired` (system actor); dedup window capped by the expiry; approve-once, approve-standing and deny mark the inbox message read; `pending_approvals` on agent get/list and dashboard agents (derived, not stored, so the operator's stored status and scale-to-zero are untouched).
+  - control-plane/internal/httpapi/admin_settings.go: `approval_expiry_hours` on GET/PUT `/admin/settings`.
+  - web: Settings → Platform "Approval requests" card (lib/platformSettings.ts, PlatformSettingsTab.tsx); status `waiting-approval` "Waiting for approval" (lib/status.ts, after error and paused), counted as running in the dashboard and directory buckets; `.chip-waiting-approval` beside `.chip-in-review` in globals.css.
+  - docs: tg8-grant-approvals-spec.md, api-design.md, web-app-ux.md.
+- Tests: storage expiry contract on memory and Postgres (limit, oldest first, inbox closed, decided rows untouched, audit, counts, dedup closes inbox); httpapi sweep at +47 h / +49 h, 2 h setting, decisions close inbox, admin setting bounds and 403; web unit and jsdom tests for the setting, the status and the buckets.
+- Commands: `go vet ./...`, `go test ./... -count=1` with local Postgres (all ok); gocognit ≤ 15 on the new functions; web `npx tsc --noEmit`, `npx vitest run` (170 files, 2,446 tests); globals.css braces balanced; internal names check ok.
+- Next: PR, CI, review and deploy by Sherlock, live check on the test env.
+
 ## 2026-12-20 23:02 ACDT — S-467: squad settings for internet hosts (Claude Code)
 - Objective: ADR-0029 D3 in the web app. The squad owner edits the hosts the squad's agents may reach, with registry presets and the control plane's warnings; a platform admin reads them. Say when the list is not in force because the platform has agent internet access off.
 - Files changed: control-plane config (SKQUAD_AGENT_EGRESS_ENABLED), squad egress handlers (new `active` field on GET/PUT) and tests; chart api-server env from `skquad.agentEgress`; check_browser_proxy_template.sh asserts it; web lib/squadEgress.ts, components/SquadHostsSection.tsx, the squad settings page (owner edits, admin reads) and tests; docs/api-design.md, docs/web-app-ux.md.

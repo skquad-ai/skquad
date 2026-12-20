@@ -92,9 +92,14 @@ func (p *PostgresStore) CreateOrReusePendingConfirmation(ctx context.Context, c 
 		return nil, 0, mapPgErr(err)
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE pending_confirmations SET state = 'expired', updated_at = now()
-		WHERE resource_id = $1 AND agent_id = $2 AND tool = $3 AND args_hash = $4
-		  AND state = 'pending' AND created_at < $5`,
+		WITH expired AS (
+			UPDATE pending_confirmations SET state = 'expired', updated_at = now()
+			WHERE resource_id = $1 AND agent_id = $2 AND tool = $3 AND args_hash = $4
+			  AND state = 'pending' AND created_at < $5
+			RETURNING inbox_message_id
+		)
+		UPDATE inbox_messages SET read_at = now()
+		WHERE read_at IS NULL AND id::text IN (SELECT inbox_message_id FROM expired WHERE inbox_message_id IS NOT NULL)`,
 		c.ResourceID, c.AgentID, c.Tool, c.ArgsHash, freshSince); err != nil {
 		return nil, 0, mapPgErr(err)
 	}
@@ -405,4 +410,133 @@ func uuidArg(id string) any {
 		return nil
 	}
 	return id
+}
+
+// ExpirePendingConfirmations closes stale pending confirmations in one
+// transaction: state, inbox message and audit entry together. FOR UPDATE
+// SKIP LOCKED lets every API replica run the sweep without closing a row
+// twice.
+func (p *PostgresStore) ExpirePendingConfirmations(ctx context.Context, createdBefore time.Time, limit int, audit func(*domain.PendingConfirmation) *domain.AuditEntry) ([]*domain.PendingConfirmation, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return nil, mapPgErr(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	expired, err := expireOldestPendingTx(ctx, tx, createdBefore, limit)
+	if err != nil || len(expired) == 0 {
+		return nil, err
+	}
+	if err := closeInboxMessagesTx(ctx, tx, confirmationInboxIDs(expired)); err != nil {
+		return nil, err
+	}
+	if entries := expiryAuditEntries(expired, audit); len(entries) > 0 {
+		if err := p.writePendingAuditsTx(WithPendingAudit(ctx, entries...), tx, ""); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, mapPgErr(err)
+	}
+	return expired, nil
+}
+
+// expireOldestPendingTx moves at most limit pending rows created before
+// the cutoff to expired, oldest first, and returns them.
+func expireOldestPendingTx(ctx context.Context, tx pgx.Tx, createdBefore time.Time, limit int) ([]*domain.PendingConfirmation, error) {
+	rows, err := tx.Query(ctx, `
+		UPDATE pending_confirmations SET state = 'expired', updated_at = now()
+		WHERE id IN (
+			SELECT id FROM pending_confirmations
+			WHERE state = 'pending' AND created_at < $1
+			ORDER BY created_at, id
+			LIMIT $2
+			FOR UPDATE SKIP LOCKED
+		)
+		RETURNING `+pendingConfirmationColumns, createdBefore, limit)
+	if err != nil {
+		return nil, mapPgErr(err)
+	}
+	defer rows.Close()
+	var expired []*domain.PendingConfirmation
+	for rows.Next() {
+		c, err := scanPendingConfirmation(rows)
+		if err != nil {
+			return nil, err
+		}
+		expired = append(expired, c)
+	}
+	return expired, mapPgErr(rows.Err())
+}
+
+// expiryAuditEntries builds the audit entries for expired rows; a nil
+// audit func or a nil entry adds nothing.
+func expiryAuditEntries(expired []*domain.PendingConfirmation, audit func(*domain.PendingConfirmation) *domain.AuditEntry) []*domain.AuditEntry {
+	if audit == nil {
+		return nil
+	}
+	var entries []*domain.AuditEntry
+	for _, c := range expired {
+		if entry := audit(c); entry != nil {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
+// CloseConfirmationInboxMessages marks the given inbox messages read.
+func (p *PostgresStore) CloseConfirmationInboxMessages(ctx context.Context, inboxMessageIDs []string) error {
+	if len(inboxMessageIDs) == 0 {
+		return nil
+	}
+	_, err := p.pool.Exec(ctx, closeInboxMessagesSQL, inboxMessageIDs)
+	return mapPgErr(err)
+}
+
+const closeInboxMessagesSQL = `UPDATE inbox_messages SET read_at = now() WHERE read_at IS NULL AND id::text = ANY($1)`
+
+func closeInboxMessagesTx(ctx context.Context, tx pgx.Tx, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, closeInboxMessagesSQL, ids)
+	return mapPgErr(err)
+}
+
+// confirmationInboxIDs lists the inbox message ids linked to rows.
+func confirmationInboxIDs(rows []*domain.PendingConfirmation) []string {
+	ids := make([]string, 0, len(rows))
+	for _, c := range rows {
+		if c.InboxMessageID != "" {
+			ids = append(ids, c.InboxMessageID)
+		}
+	}
+	return ids
+}
+
+// CountPendingConfirmationsByAgent counts pending confirmations per agent.
+func (p *PostgresStore) CountPendingConfirmationsByAgent(ctx context.Context, agentIDs []string) (map[string]int, error) {
+	out := map[string]int{}
+	if len(agentIDs) == 0 {
+		return out, nil
+	}
+	rows, err := p.pool.Query(ctx, `
+		SELECT agent_id::text, count(*) FROM pending_confirmations
+		WHERE state = 'pending' AND agent_id::text = ANY($1)
+		GROUP BY agent_id`, agentIDs)
+	if err != nil {
+		return nil, mapPgErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, mapPgErr(err)
+		}
+		out[id] = n
+	}
+	return out, mapPgErr(rows.Err())
 }

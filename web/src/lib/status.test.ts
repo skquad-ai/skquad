@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentStatus, agentWhileStreaming, runtimePresence, statusAttention, taskStatus } from "./status";
+import { agentStatus, agentWhileStreaming, runtimePresence, statusAttention, statusLabels, taskStatus } from "./status";
 import { formatCost, formatRelativeTime, leaseState } from "./format";
 import type { Agent, MeteringSummary, Task } from "./api";
 
@@ -84,6 +84,19 @@ describe("agentStatus", () => {
     expect(agentStatus(withRuntime("idle", "offline"))).toBe("idle");
     expect(agentStatus(withRuntime("error", "starting"))).toBe("error");
     expect(agentStatus(withRuntime("paused", "starting"))).toBe("paused");
+  });
+
+  // An open approval request (a command or tool call waiting for the
+  // owner's answer) reads "Waiting for approval"; error and paused win.
+  it("maps an open approval request to waiting-approval", () => {
+    const waiting = (status: string): Agent => ({ ...agent(status), pending_approvals: 2 }) as Agent;
+    expect(agentStatus(waiting("busy"))).toBe("waiting-approval");
+    expect(agentStatus(waiting("idle"))).toBe("waiting-approval");
+    expect(agentStatus(waiting("blocked"))).toBe("waiting-approval");
+    expect(agentStatus(waiting("error"))).toBe("error");
+    expect(agentStatus(waiting("paused"))).toBe("paused");
+    expect(agentStatus({ ...agent("busy"), pending_approvals: 0 } as Agent)).toBe("running");
+    expect(statusLabels["waiting-approval"]).toBe("Waiting for approval");
   });
 });
 
