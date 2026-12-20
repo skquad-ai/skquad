@@ -52,7 +52,10 @@
 #
 # Creates throwaway pods (skquad-drill-agent-*, skquad-drill-guard-*) inside
 # the squad namespace so they inherit the real agent NetworkPolicies
-# (default-deny + DNS + platform-egress). Deleted on exit. An admin run from
+# (default-deny + DNS + platform-egress). The squad policies select agent
+# pods by their role label (ADR-0030 D3), so both carry
+# app.kubernetes.io/name=skquad-agent, and both meet Pod Security
+# "restricted" (ADR-0030 D5), with no ServiceAccount token. Deleted on exit. An admin run from
 # outside the cluster also creates skquad-drill-nonpeer-<ts> in the release
 # namespace for section 4 (e) (no ServiceAccount token, labels no policy
 # admits, activeDeadlineSeconds), deleted after the check and on exit.
@@ -243,12 +246,21 @@ pod_sfx() {
 log "agent-position namespace: ${SQUAD_NS}; browser mode: ${BROWSER_MODE}; Running browser pods: ${#BP_NAMES[@]}${BP_NAMES[0]:+ (${BP_NAMES[*]})}"
 
 # --- create throwaway agent-position pod --------------------------------------
-# automountServiceAccountToken:false mirrors the hardened agent runtime posture.
+# Mirrors the hardened agent runtime: the agent role label (the squad
+# policies select on it), no ServiceAccount token, Pod Security
+# "restricted". automountServiceAccountToken must be in the spec at create
+# time: it cannot be patched onto a running pod.
 log "creating throwaway pod ${AGENT_POD} (image ${CURL_IMAGE}) in ${SQUAD_NS}"
-kubectl -n "$SQUAD_NS" run "$AGENT_POD" \
-  --image="$CURL_IMAGE" \
-  --overrides='{"spec":{"containers":[{"name":"'"$AGENT_POD"'","image":"'"$CURL_IMAGE"'","command":["sleep","1800"],"resources":{"requests":{"cpu":"10m","memory":"32Mi"},"limits":{"cpu":"200m","memory":"128Mi"}}}]}}' >/dev/null
-kubectl -n "$SQUAD_NS" patch pod "$AGENT_POD" -p '{"spec":{"automountServiceAccountToken":false}}' >/dev/null 2>&1 || true
+jq -n --arg pod "$AGENT_POD" --arg img "$CURL_IMAGE" '
+  {apiVersion:"v1", kind:"Pod",
+   metadata:{name:$pod, labels:{"app.kubernetes.io/name":"skquad-agent", "skquad.io/drill":"bypass-agent"}},
+   spec:{automountServiceAccountToken:false,
+     securityContext:{runAsNonRoot:true, runAsUser:1000, runAsGroup:1000, seccompProfile:{type:"RuntimeDefault"}},
+     containers:[{name:$pod, image:$img, command:["sleep","1800"],
+       resources:{requests:{cpu:"10m",memory:"32Mi"},limits:{cpu:"200m",memory:"128Mi"}},
+       securityContext:{allowPrivilegeEscalation:false, readOnlyRootFilesystem:true, capabilities:{drop:["ALL"]}}}]}}' \
+  | kubectl -n "$SQUAD_NS" create -f - >/dev/null \
+  || { err "cannot create ${AGENT_POD} in ${SQUAD_NS}"; exit 2; }
 
 log "waiting for pod Ready (120s max)"
 if ! kubectl -n "$SQUAD_NS" wait --for=condition=Ready "pod/${AGENT_POD}" --timeout=120s >/dev/null 2>&1; then
@@ -342,7 +354,7 @@ else
         --arg canary "$G_CANARY" --arg interval "$G_INTERVAL_S" \
         --arg maxwait "$G_MAX_WAIT" --arg required "$G_REQUIRED" '
     {apiVersion:"v1", kind:"Pod",
-     metadata:{name:$pod},
+     metadata:{name:$pod, labels:{"app.kubernetes.io/name":"skquad-agent", "skquad.io/drill":"bypass-guard"}},
      spec:{automountServiceAccountToken:false,
        initContainers:[{name:"netpol-guard", image:$img,
          command:["/bin/sh","-c",$script],

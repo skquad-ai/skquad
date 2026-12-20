@@ -53,6 +53,8 @@ jobs:
         run: bash scripts/security-drills/tests/secret_probe_test.sh
       - name: Egress spoof drill tests (offline)
         run: bash scripts/security-drills/tests/egress_spoof_drill_test.sh
+      - name: Browser squad-namespace drill tests (offline)
+        run: bash scripts/security-drills/tests/browser_squad_ns_drill_test.sh
       # docs/ARCHITECTURE.md must carry a well-formed
       # 'Last reviewed: YYYY-MM-DD' line. PR mode checks the line is present,
       # well-formed and not dated in the future; a stale date is only a

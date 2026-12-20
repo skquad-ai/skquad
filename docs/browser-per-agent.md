@@ -213,6 +213,8 @@ The squad's other policies select agent pods only (`allow-skquad-platform-egress
 
 **Workspace exec.** The control plane finds an agent's pod for workspace browsing, exec and restart by `skquad.io/agent-id`. Browser pods carry `skquad.io/browser-agent-id` instead, so they are never selected, wherever they run.
 
+**Drill.** `scripts/security-drills/browser_squad_ns_drill.sh` checks this isolation on a cluster in squad mode: what a browser pod reaches, what an agent pod and a pod with no role reach, and whether any pod in a squad namespace would break Pod Security `restricted` (operator runbook, "Security Drill: Browsers in Squad Namespaces").
+
 ## 4. Per-pod token
 
 **Proposed: a derived token.** `token = hex(HMAC-SHA256(K, "skquad-browser-pod:v1:" + agentId))`.
