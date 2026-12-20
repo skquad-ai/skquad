@@ -15,7 +15,10 @@ package httpapi
 // as the header and the body field "etag" (the web OIDC proxy drops other
 // response headers). "active" says whether the platform runs agent egress
 // (agentEgress.enabled): when false, the hosts are stored but no agent
-// reaches them yet.
+// reaches them yet. It reports how the platform is deployed (the chart
+// sets it from the same switch that renders the proxy's agent rules), not
+// whether the proxy is up: a proxy outage leaves it true, because the
+// rules stay in force and connections fail instead.
 //
 // The settings live in the squad's operating model under "egress" and
 // reach the Squad resource with the rest of it. PATCH /squads/{id} keeps
