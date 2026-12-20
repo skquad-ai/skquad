@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentStatus, runtimePresence, statusAttention, taskStatus } from "./status";
+import { agentStatus, agentWhileStreaming, runtimePresence, statusAttention, taskStatus } from "./status";
 import { formatCost, formatRelativeTime, leaseState } from "./format";
 import type { Agent, MeteringSummary, Task } from "./api";
 
@@ -127,5 +127,31 @@ describe("format helpers", () => {
 
   it("leaseState idle on missing fields", () => {
     expect(leaseState(task())).toBe("idle");
+  });
+});
+
+describe("agentWhileStreaming", () => {
+  const agent = (status: string, runtime?: Agent["runtime"]): Agent =>
+    ({ id: "a1", squad_id: "s1", name: "a", status, runtime } as Agent);
+
+  it("an agent writing a reply is running and online, whatever the last read said", () => {
+    for (const a of [agent("busy", { state: "starting" }), agent("busy", { state: "offline" }), agent("idle")]) {
+      const shown = agentWhileStreaming(a, true) as Agent;
+      expect(agentStatus(shown)).toBe("running");
+      expect(runtimePresence(shown)?.key).toBe("online");
+    }
+  });
+
+  it("no stream, or no agent yet: unchanged", () => {
+    const idle = agent("busy", { state: "starting" });
+    expect(agentWhileStreaming(idle, false)).toBe(idle);
+    expect(agentWhileStreaming(undefined, true)).toBeUndefined();
+  });
+
+  it("keeps error and paused", () => {
+    const failed = agent("error", { state: "error", reason: "workspace" });
+    expect(agentWhileStreaming(failed, true)).toBe(failed);
+    const paused = agent("paused");
+    expect(agentWhileStreaming(paused, true)).toBe(paused);
   });
 });

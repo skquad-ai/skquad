@@ -8,7 +8,8 @@ export function LoadingMark() {
 // A loading status with the skquad mark: `block` fills a section (route
 // loading, session check), the default sits inline (e.g. in a button), and
 // `compact` shows only the mark with `label` as its accessible name.
-// Styles: .loading-* in app/globals.css.
+// Both modes render <output>, whose implicit role is "status"; the classes
+// set its display. Styles: .loading-* in app/globals.css.
 export function Loading({
   block = false,
   compact = false,
@@ -24,17 +25,17 @@ export function Loading({
 }) {
   if (block) {
     return (
-      <div className="empty-state loading-block" role="status">
+      <output className="empty-state loading-block">
         <LoadingMark />
         <span className="empty-title">{children ?? label}</span>
         {hint ? <span>{hint}</span> : null}
-      </div>
+      </output>
     );
   }
   return (
-    <span className="loading-inline" role="status" aria-label={compact ? label : undefined}>
+    <output className="loading-inline" aria-label={compact ? label : undefined}>
       <LoadingMark />
       {compact ? null : children ?? label}
-    </span>
+    </output>
   );
 }

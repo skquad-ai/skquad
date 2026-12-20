@@ -180,14 +180,8 @@ func (c BrowserConfig) Validate() error {
 	}
 	// ADR-0030 D4: the squad quota limits CPU and memory, so the API
 	// server rejects a pod there that does not declare them.
-	if c.InSquadNamespace {
-		for _, list := range []corev1.ResourceList{c.Resources.Requests, c.Resources.Limits} {
-			for _, name := range []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory} {
-				if q, ok := list[name]; !ok || q.IsZero() {
-					return fmt.Errorf("browser resources must set cpu and memory requests and limits when browsers run in squad namespaces (the squad quota requires them)")
-				}
-			}
-		}
+	if c.InSquadNamespace && !declaresCPUAndMemory(c.Resources) {
+		return fmt.Errorf("browser resources must set cpu and memory requests and limits when browsers run in squad namespaces (the squad quota requires them)")
 	}
 	// S-419: a bad RuntimeClass name would leave every browser pod
 	// uncreatable; disable per-agent create with a clear reason instead.
@@ -197,6 +191,19 @@ func (c BrowserConfig) Validate() error {
 		}
 	}
 	return nil
+}
+
+// declaresCPUAndMemory reports whether res sets a non-zero cpu and memory
+// in both its requests and its limits.
+func declaresCPUAndMemory(res corev1.ResourceRequirements) bool {
+	for _, list := range []corev1.ResourceList{res.Requests, res.Limits} {
+		for _, name := range []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory} {
+			if q, ok := list[name]; !ok || q.IsZero() {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // browserPrefixPattern: lowercase alphanumerics and '-', starting with a

@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const env = vi.hoisted(() => ({
   liveTurns: {} as Record<string, unknown>,
+  replyTick: 0,
   // S-455: owner_id of squad sq1 in the admin squads list (undefined = not sent).
   squadOwner: undefined as string | undefined,
   // S-455: the admin squads list has not loaded yet.
@@ -191,7 +192,7 @@ vi.mock("../../../../../components/RestAgentCredential", () => ({
 // ADR-0031: live turns come from env; the rest of the module is real.
 vi.mock("../../../../../lib/chatStream", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../../lib/chatStream")>();
-  return { ...actual, useChatStream: () => ({ turns: env.liveTurns, healthy: false, replyTick: 0 }) };
+  return { ...actual, useChatStream: () => ({ turns: env.liveTurns, healthy: false, replyTick: env.replyTick }) };
 });
 
 vi.mock("../../../../../lib/auth", () => ({
@@ -458,6 +459,7 @@ function chatMsg(id: string, from: "user" | "agent", text: string, extra: Record
 
 beforeEach(() => {
   env.liveTurns = {};
+  env.replyTick = 0;
   env.execSettings = undefined;
   env.agentConfirmations = [];
   env.squadOwner = undefined;
@@ -1224,6 +1226,36 @@ describe("chat thread", () => {
     expect(screen.getByTestId("composer-working")).toBeInTheDocument();
     // Stop is only for a pending turn.
     expect(screen.queryByRole("button", { name: "Stop agent turn" })).not.toBeInTheDocument();
+  });
+
+  it("a reply streaming in shows the agent running and rereads the agent list", async () => {
+    // The last agent read (30 s poll) still says the agent is starting up.
+    env.agents = [agent({ status: "busy", runtime: { state: "starting" } })];
+    env.chat = [chatMsg("c1", "user", "first ask", { status: "pending" })];
+    env.liveTurns = {
+      c1: { turn: "c1", seq: 1, text: "Partial answer", reasoning: "", tools: [], stored: [], status: "live", updatedAt: 1 },
+    };
+    render(<AgentProfilePage />);
+    expect(await screen.findByText("Partial answer")).toBeInTheDocument();
+    const header = document.querySelector(".agent-header") as HTMLElement;
+    expect(within(header).getByText("Running")).toHaveClass("chip-running");
+    expect(within(header).queryByText("Waking up…")).not.toBeInTheDocument();
+    expect(within(header).getByText("Online")).toBeInTheDocument();
+    expect(env.refreshes).toContain("/squads/sq1/agents");
+  });
+
+  it("without a stream the header keeps the last agent read", async () => {
+    env.agents = [agent({ status: "busy", runtime: { state: "starting" } })];
+    render(<AgentProfilePage />);
+    const header = document.querySelector(".agent-header") as HTMLElement;
+    expect(within(header).getByText("Waking up…")).toBeInTheDocument();
+    expect(env.refreshes).not.toContain("/squads/sq1/agents");
+  });
+
+  it("a stored reply rereads the agent list", async () => {
+    env.replyTick = 1;
+    render(<AgentProfilePage />);
+    await vi.waitFor(() => expect(env.refreshes).toContain("/squads/sq1/agents"));
   });
 
   it("no indicator when nothing is in progress", async () => {

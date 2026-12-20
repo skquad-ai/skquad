@@ -6,6 +6,8 @@ describe("Loading", () => {
   it("keeps one status with a visible message and optional hint", () => {
     render(<Loading block hint="Fetching recent events.">Loading audit log…</Loading>);
     const status = screen.getByRole("status");
+    expect(status.tagName).toBe("OUTPUT");
+    expect(status).toHaveClass("empty-state", "loading-block");
     expect(status).toHaveTextContent("Loading audit log…");
     expect(status).toHaveTextContent("Fetching recent events.");
     expect(status.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
@@ -22,6 +24,9 @@ describe("Loading", () => {
     const { rerender } = render(<Loading compact label="Loading cost…" />);
     expect(screen.getByRole("status", { name: "Loading cost…" })).toHaveTextContent(/^$/);
     rerender(<Loading />);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    const status = screen.getByRole("status");
+    expect(status.tagName).toBe("OUTPUT");
+    expect(status).toHaveClass("loading-inline");
+    expect(status).toHaveTextContent("Loading…");
   });
 });

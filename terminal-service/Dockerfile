@@ -22,7 +22,9 @@ RUN go mod download
 # file, credentials) can reach the build layers.
 COPY cmd ./cmd
 COPY internal ./internal
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/skquad-terminal-service ./cmd/terminal
+ENV CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH
+RUN go build -trimpath -ldflags="-s -w" \
+      -o /out/skquad-terminal-service ./cmd/terminal
 
 # Ansible layer: pinned venv + pinned collections, built in a throwaway
 # stage so the runtime only ever sees the final artifacts.

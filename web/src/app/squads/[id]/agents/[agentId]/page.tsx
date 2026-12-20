@@ -100,7 +100,7 @@ import { WorkspaceExplorer } from "../../../../../components/WorkspaceExplorer";
 import { AttachmentThumbs } from "../../../../../components/AttachmentThumbs";
 import { MAX_MESSAGE_ATTACHMENTS, extractPastedImages, messageAttachments, validateImageFile, type UploadRef } from "../../../../../lib/uploads";
 import { apiUploadImage } from "../../../../../lib/api";
-import { agentStatus } from "../../../../../lib/status";
+import { agentStatus, agentWhileStreaming } from "../../../../../lib/status";
 import { resolveThinkingLevel, thinkingLevelLabel } from "../../../../../lib/thinking";
 import {
   agentFlavorOf,
@@ -968,6 +968,18 @@ function AgentProfileOverlays(props: {
   );
 }
 
+// The header's status comes from the squad's agent list, read every 30 s.
+// Read it again when a reply starts streaming and when it is stored, so the
+// badge does not say "Waking up…" after the agent answered. Returns whether
+// a reply is streaming in now.
+function useAgentReadOnReply(turns: LiveTurns, replyTick: number, refreshAgents: () => void): boolean {
+  const replyStreaming = Object.values(turns).some((t) => t.status === "live");
+  useEffect(() => {
+    if (replyStreaming || replyTick > 0) refreshAgents();
+  }, [replyStreaming, replyTick, refreshAgents]);
+  return replyStreaming;
+}
+
 export default function AgentProfilePage() {
   const params = useParams<{ id: string; agentId: string }>();
   const squadId = String(params?.id ?? "");
@@ -999,6 +1011,7 @@ export default function AgentProfilePage() {
     // A reply was stored (or the turn ended): read the chat now.
     if (chatStream.replyTick > 0) refreshChat();
   }, [chatStream.replyTick, refreshChat]);
+  const replyStreaming = useAgentReadOnReply(chatStream.turns, chatStream.replyTick, agents.refresh);
   // S-301: the task whose subagent thread is open in the chat's side
   // panel (Details button on the task card).
   const [taskThread, setTaskThread] = useState<Task | null>(null);
@@ -1098,7 +1111,7 @@ export default function AgentProfilePage() {
   return (
     <>
       <AgentHeader
-        agent={agent}
+        agent={agentWhileStreaming(agent, replyStreaming)}
         squadId={squadId}
         squadName={squadName}
         restartNote={restartNote}

@@ -4634,6 +4634,34 @@ D
 - Next: after merge, the k3s values can drop the explicit namespace: squad override. Then web squad settings for hosts, the ADR-0029 drills and flips (agent egress waits on the node anti-spoof rules), S-459.
 
 
+## 2026-12-20 22:45 ACDT — Agent header badge said "Waking up…" after the agent had answered
+
+- objective: in the v0.2.700 live check the agent page header said "Waking up…" while the reply streamed in and for a few seconds after it was stored.
+- cause: the header's status comes from the squad's agent list, which the page reads every 30 s. A stream event refreshed only the chat. The server side was right: the API reads the operator's status live, and the operator watches the agent's Deployment. Read again a minute later, runner was idle and online.
+- files changed:
+  - web/src/lib/status.ts: `agentWhileStreaming`. While reply text is streaming in, the header shows the agent running and online; error and paused stay as they are.
+  - web/src/app/squads/[id]/agents/[agentId]/page.tsx: `useAgentReadOnReply` re-reads the agent list when a reply starts streaming and when it is stored.
+  - tests: status unit tests; three page tests (streaming shows Running and Online and re-reads; no stream keeps the last read; a stored reply re-reads).
+- command/test run: vitest 170 files, 2437 tests, 91.14% branches; tsc clean; Sonar complexity script under 15 for both files; names and docs gates pass.
+## 2026-12-20 22:50 ACDT — S-495 Sonar: Dockerfile build env, loading status element, three complex functions
+- Objective: clear the 13 open SonarQube issues on main 2c8f87cb (quality gate ERROR). Behaviour unchanged.
+- Files changed:
+  - control-plane, k8s-mcp, operator and terminal-service Dockerfiles (docker:S6570, S7020): the build stage sets `CGO_ENABLED`, `GOOS` and `GOARCH=$TARGETARCH` with `ENV`, and `go build` runs on wrapped lines, as tool-gateway already does. Only the build stage changes; the final images are the same.
+  - web/src/components/Loading.tsx (+test) (typescript:S6819): both modes render `<output>`, whose implicit role is status. The `.empty-state` and `.loading-inline` classes already set the display.
+  - control-plane/internal/httpapi/egress.go (go:S3776): `buildPolicySnapshot` uses three helpers: `snapshotSquadNamespace`, `snapshotIdentity` and `livePolicyGrants`. New egress_snapshot_parts_test.go covers the missing squad, the missing identity and a store error at each lookup.
+  - operator/internal/controller/browser.go (go:S3776): the squad cpu/memory check moved to `declaresCPUAndMemory`, with a table test.
+  - operator/internal/controller/browser_gc.go (go:S3776): `Sweep` runs `sweepDeployments` and `sweepServices`. New browser_gc_sweep_test.go covers scope filtering, the Service namespaces in browser and squad mode, a Deployment list error, a Forbidden squad namespace (skipped) and a Forbidden browser namespace (error).
+- Commands:
+  - control-plane and operator: `go vet ./...`, `go test ./...`, `go mod tidy -diff` and gocognit; `buildPolicySnapshot` now scores 7, `Validate` 9 and `Sweep` 8.
+  - web: sonarjs eslint on Loading.tsx, `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+  - `docker build --target build` of operator/Dockerfile, checking GOARCH, CGO_ENABLED and the binary in the stage.
+- Result:
+  - Go: all checks pass.
+  - web: no lint findings, tsc clean, vitest 170 files and 2,431 tests pass.
+  - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
+  - Docker: the operator build stage builds, with amd64 and CGO_ENABLED=0.
+- Next: PR, CI, review by Sherlock.
 
 ## 2026-12-20 23:02 ACDT — S-467: squad settings for internet hosts (Claude Code)
 - Objective: ADR-0029 D3 in the web app. The squad owner edits the hosts the squad's agents may reach, with registry presets and the control plane's warnings; a platform admin reads them. Say when the list is not in force because the platform has agent internet access off.
