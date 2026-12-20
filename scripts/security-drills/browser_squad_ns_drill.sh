@@ -31,8 +31,8 @@
 #      does not hang on DNS — the API server, the browser pod and its
 #      Service (default-deny, ADR-0030 D2).
 #
-# Blocked means curl timed out or was refused (exit 28 or 7; this
-# cluster's policy controller drops, so 28). A name that does not resolve
+# Blocked means curl timed out or was refused (exit 28 or 7; on the k3s
+# test cluster the policy controller refuses, so 7). A name that does not resolve
 # (exit 6) is a FAIL: DNS is open to every pod, so the probe proved nothing.
 #
 # Every exec into the browser pod goes through lib.sh's BSVC_EXEC (a node

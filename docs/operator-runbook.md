@@ -1448,8 +1448,8 @@ has no room for its two drill pods. Then:
    DNS resolves (the control); the API server, the browser pod and its
    Service are blocked, by IP.
 
-Blocked means curl timed out or was refused; this cluster's policy
-controller drops, so expect exit 28. A name that does not resolve is a
+Blocked means curl timed out or was refused; on the k3s test cluster the
+policy controller refuses, so expect exit 7. A name that does not resolve is a
 FAIL, because DNS is open to every pod. When a position's control fails,
 its blocked checks are INFO, not PASS. The drill pods meet `restricted`,
 mount no ServiceAccount token, end themselves after `DRILL_MAX_RUNTIME`
