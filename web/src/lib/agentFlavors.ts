@@ -68,5 +68,5 @@ export function agentFlavorOf(agent: Pick<Agent, "flavor"> | null | undefined): 
 export function flavorRebuildNote(previous: string, next: string): string {
   return agentFlavorOf({ flavor: previous }) === agentFlavorOf({ flavor: next })
     ? ""
-    : `Flavor changed to ${agentFlavorOf({ flavor: next })} — the agent pod is being rebuilt with the new toolchain image.`;
+    : `Flavor changed to ${agentFlavorOf({ flavor: next })} — the agent is restarting with the new toolchain image.`;
 }

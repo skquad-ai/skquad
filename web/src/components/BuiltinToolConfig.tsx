@@ -60,7 +60,7 @@ const TOOL_LABELS: Record<BuiltinToolName, string> = {
 };
 
 const TOOL_HINTS: Record<BuiltinToolName, string> = {
-  exec: "Runs inside the agent pod (the container is the sandbox). Denied patterns are regexes matched against the full command before execution.",
+  exec: "Runs inside the agent's own sandbox. Denied patterns are regexes matched against the full command before execution.",
   web_fetch: "GET only, ≤3 redirects with an SSRF re-check per hop. Private-network targets stay blocked unless explicitly allowed.",
   web_search: "Provider API keys live only in the control plane; agents call the search proxy and never see credentials.",
   send_message: "Queued through the control plane: same-squad always allowed, cross-squad needs an access grant. Reply threads are capped at 12 messages per correlation chain (S-164).",
@@ -87,7 +87,7 @@ const TOOL_HINTS: Record<BuiltinToolName, string> = {
   // quarantined browser-service, driven through the tool gateway
   // (ADR-0014). This policy only bounds the runtime side; the
   // security-relevant ceilings live on the browser resource grant.
-  browser: "Drives the platform's quarantined Playwright service (never the agent pod) through the tool gateway: open/snapshot/screenshot/click/type/close. Agents need a granted browser resource for the tool to do anything — without one it fails closed. maxSnapshotChars caps rendered page text; maxScreenshotBytes caps what the runtime persists per screenshot (returned as a workspace file reference, never inlined). Navigation ceilings (deny_hosts, max_pages) and per-agent session caps are enforced by the browser resource grant, not this policy.",
+  browser: "Drives the platform's quarantined Playwright service (never the agent itself) through the tool gateway: open/snapshot/screenshot/click/type/close. Agents need a granted browser resource for the tool to do anything — without one it fails closed. maxSnapshotChars caps rendered page text; maxScreenshotBytes caps what the runtime persists per screenshot (returned as a workspace file reference, never inlined). Navigation ceilings (deny_hosts, max_pages) and per-agent session caps are enforced by the browser resource grant, not this policy.",
 };
 
 // BuiltinToolConfig is the admin config surface for ONE built-in tool,

@@ -58,7 +58,7 @@ describe("browserIndicator", () => {
       state: "online",
       online: true,
       label: "Browser online",
-      title: "Browser online: dedicated browser pod ready",
+      title: "Browser online: dedicated browser ready",
     });
     expect(browserIndicator({ state: "error", reason: "image" })?.title).toBe("Browser error: browser image cannot be pulled");
     expect(browserIndicator({ state: "starting" })).toMatchObject({ label: "Browser starting", online: false });

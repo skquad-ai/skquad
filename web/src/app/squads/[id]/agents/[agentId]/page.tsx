@@ -632,7 +632,7 @@ function RuntimeIdentitySection({
       {error ? <div className="notice error">{error}</div> : null}
       <p style={{ color: "var(--ink-muted)", fontSize: "var(--text-sm)", margin: 0 }}>
         {hasIdentity
-          ? "Identity provisioned — credentials live in the squad namespace as projected secrets. Rotating invalidates the previous credential."
+          ? "Identity provisioned — the platform keeps the credentials for this squad. Rotating invalidates the previous credential."
           : "This agent predates auto-provisioning (S-170): new agents get their identity automatically at creation. This one needs a one-time provision — make sure a primary model is bound above, then use the button."}
       </p>
     </section>
@@ -762,8 +762,8 @@ async function runResetChat(
 async function runRestartAgent(agentId: string, token: string, setNote: (note: string) => void) {
   setNote("");
   try {
-    const res = await apiPost<{ pods: number }>(`/agents/${agentId}/restart`, token, {});
-    setNote(`Restarting agent (${res?.pods ?? 0} pod(s) evicted)`);
+    await apiPost(`/agents/${agentId}/restart`, token, {});
+    setNote("Restarting agent…");
   } catch (err) {
     setNote(errMsg(err, "restart failed"));
   }
@@ -944,7 +944,7 @@ function AgentProfileOverlays(props: {
       {props.confirmRestart ? (
         <ConfirmDialog
           title="Restart the agent?"
-          body="Its pod is evicted and a fresh one starts. Use this if the agent seems stuck."
+          body="It stops and a fresh copy starts. Use this if the agent seems stuck."
           confirmLabel="Restart agent"
           onConfirm={props.onConfirmRestart}
           onClose={props.onCloseRestart}
@@ -1418,7 +1418,7 @@ function GeneralSettings({
           <label className="field">
             <span>Name</span>
             <input value={agentName} disabled />
-            <span className="field-hint">Fixed: the agent&rsquo;s pod name comes from it.</span>
+            <span className="field-hint">Fixed: the platform names the running agent after it.</span>
           </label>
           <label className="field">
             <span>Role</span>
@@ -1437,7 +1437,7 @@ function GeneralSettings({
               onChange={(v) => update({ flavor: v })}
               options={(flavors.length ? flavors : [{ name: values.flavor }]).map((f) => ({ value: f.name, label: flavorLabel(f) }))}
             />
-            <span className="field-hint">Saving a change rebuilds the agent pod.</span>
+            <span className="field-hint">Saving a change restarts the agent.</span>
           </label>
           <div className="field">
             <label htmlFor="agent-idle-timeout" className="field-label">Idle timeout</label>
@@ -1964,8 +1964,11 @@ function headName(fromUser: boolean, isMe: boolean, senderName: string, agentNam
 }
 
 // "delivered" is the normal end state of a reply: only other states show.
+// An agent reply is saved "pending" and marked "delivered" by the agent a
+// moment later; both are plumbing, so only the rarer states (expired, dead,
+// held) are worth a label.
 function replyStatusText(status: string | undefined): string {
-  return status && status !== "delivered" ? status : "";
+  return status && status !== "delivered" && status !== "pending" ? status : "";
 }
 
 function ChatMessageHead({
@@ -3222,7 +3225,7 @@ function GrantNotices({
       {isBrowser ? (
         <div className="notice">
           Web Browser: the agent gets the browser tool within this resource&apos;s ceiling. Where the platform runs
-          per-agent browsers, granting starts a dedicated browser pod for this agent.
+          per-agent browsers, granting starts a dedicated browser for this agent.
         </div>
       ) : null}
       {plainMcp ? <McpGrantNotice resource={plainMcp} /> : null}

@@ -4554,3 +4554,13 @@ D
 - files changed: charts/skquad/templates/operator-rbac.yaml — added allow-browser-ingress and allow-browser-proxy-egress to the name-scoped get/patch/update/delete rule (same pattern as #1118 adding allow-http-proxy-egress).
 - command/test run: helm template renders; grep confirms both names in the ClusterRole.
 - result: branch sherlock/S-468-operator-rbac-browser-netpol pushed; PR pending (lab PAT lacks pull-requests write).
+
+## 2026-12-20 21:22 ACDT — UI leftovers: missing borders, Kubernetes wording, "pending" on saved replies
+
+- objective: fix three small UI issues found during the #626/#630 live checks.
+- files changed:
+  - web/src/app/globals.css: the notifications and inbox rules used `var(--border)`, which is not defined, so they had no border. They now use `--line`. The mobile rail squad name used undefined `--text-base` and now uses `--text-md`. Script check: no other undefined tokens without a fallback.
+  - UI text without Kubernetes words: About page ("Platform operator"), empty squads hint, agent identity note, restart note and dialog, agent name and image hints, browser grant notice, private-network MCP option, exec/browser tool help, flavor change note, browser status details, and the CPU/memory errors ("a CPU amount like 100m").
+  - agent page: an agent reply no longer shows "pending". It is saved pending and the agent marks it delivered a moment later; with streaming on, the page fetched it at once and then only every 30 s, so the label stayed. Only expired/dead/held are labelled now.
+  - tests updated for the wording; new jsdom test for the reply status labels.
+- command/test run: vitest 168 files, 2425 tests, 91.11% branches; tsc clean; globals.css braces balanced; internal-names and docs-freshness gates pass.

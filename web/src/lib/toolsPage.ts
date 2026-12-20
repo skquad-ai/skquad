@@ -29,7 +29,7 @@ export type ToolItem = {
 // tiles. The admin API's ToolConfig carries no description field, so
 // these live here (mirroring the hints in the config form).
 export const BUILTIN_TOOL_DESCRIPTIONS: Record<BuiltinToolName, string> = {
-  exec: "Run terminal commands inside the agent pod sandbox.",
+  exec: "Run terminal commands inside the agent's sandbox.",
   web_fetch: "Fetch a URL with a guarded GET-only HTTP client.",
   web_search: "Web search through control-plane-held provider keys.",
   send_message: "Agent-to-agent messaging queued by the control plane.",

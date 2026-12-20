@@ -591,7 +591,7 @@ describe("title + tabs", () => {
     const { unmount } = render(<AgentProfilePage />);
     let browser = screen.getByTestId("browser-indicator");
     expectBrowserPill(browser, "Browser online");
-    expect(browser).toHaveAttribute("title", "Browser online: dedicated browser pod ready");
+    expect(browser).toHaveAttribute("title", "Browser online: dedicated browser ready");
     expect(browser).toHaveClass("is-online");
     unmount();
 
@@ -606,7 +606,7 @@ describe("title + tabs", () => {
     render(<AgentProfilePage />);
     browser = screen.getByTestId("browser-indicator");
     expectBrowserPill(browser, "Browser error");
-    expect(browser).toHaveAttribute("title", "Browser error: browser pod limit reached");
+    expect(browser).toHaveAttribute("title", "Browser error: browser limit reached");
     expect(browser).not.toHaveClass("is-online");
   });
 
@@ -725,7 +725,7 @@ describe("S-398 settings layout", () => {
 });
 
 describe("restart flow", () => {
-  it("confirms and posts the restart, showing the eviction note", async () => {
+  it("confirms and posts the restart, showing the restarting note", async () => {
     render(<AgentProfilePage />);
     await userEvent.type(screen.getByPlaceholderText(/\/reset, \/restart/), "/restart");
     await userEvent.keyboard("{Enter}");
@@ -734,7 +734,7 @@ describe("restart flow", () => {
     await vi.waitFor(() =>
       expect(env.posts.some((p) => p.path === "/agents/ag1/restart")).toBe(true),
     );
-    expect(screen.getByText("Restarting agent (2 pod(s) evicted)")).toBeInTheDocument();
+    expect(screen.getByText("Restarting agent…")).toBeInTheDocument();
   });
 
   it("restart failure surfaces in the note", async () => {
@@ -785,6 +785,22 @@ describe("chat thread", () => {
     const order = (el: Element, other: Element) => el.compareDocumentPosition(other);
     expect(order(screen.getByText("please deploy"), card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(order(card, screen.getByText("deployed")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("labels only the rare reply states, never pending or delivered", async () => {
+    const t = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+    env.chat = [
+      chatMsg("m1", "user", "q1", { created_at: t(60_000), status: "delivered" }),
+      chatMsg("m2", "agent", "saved a moment ago", { created_at: t(50_000), status: "pending" }),
+      chatMsg("m3", "user", "q2", { created_at: t(40_000), status: "delivered" }),
+      chatMsg("m4", "agent", "acked", { created_at: t(30_000), status: "delivered" }),
+      chatMsg("m5", "user", "q3", { created_at: t(20_000), status: "delivered" }),
+      chatMsg("m6", "agent", "too late", { created_at: t(10_000), status: "expired" }),
+    ];
+    const { container } = render(<AgentProfilePage />);
+    await screen.findByText("too late");
+    const labels = [...container.querySelectorAll(".chat-status")].map((el) => el.textContent);
+    expect(labels).toEqual(["expired"]);
   });
 
   it("shows no approval cards when the control plane has no such route", async () => {
@@ -1912,17 +1928,6 @@ describe("branch coverage extras", () => {
     await userEvent.keyboard("{Enter}");
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset chat" }));
     await vi.waitFor(() => expect(screen.getByText("reset failed")).toBeInTheDocument());
-  });
-
-  it("restart with an empty response reads zero pods", async () => {
-    env.restartPods = null;
-    render(<AgentProfilePage />);
-    await userEvent.type(screen.getByPlaceholderText(/\/reset, \/restart/), "/restart");
-    await userEvent.keyboard("{Enter}");
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Restart agent" }));
-    await vi.waitFor(() =>
-      expect(screen.getByText("Restarting agent (0 pod(s) evicted)")).toBeInTheDocument(),
-    );
   });
 
   it("message with no text and no attachments renders the (no text) placeholder", async () => {

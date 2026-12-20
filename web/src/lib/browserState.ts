@@ -10,7 +10,7 @@ export type BrowserChip = {
 };
 
 const REASONS: Record<string, string> = {
-  quota: "browser pod limit reached",
+  quota: "browser limit reached",
   image: "browser image cannot be pulled",
   crashloop: "browser keeps crashing",
   config: "browser not configured on the platform",
@@ -32,13 +32,13 @@ export function browserChip(browser: AgentBrowser | null | undefined): BrowserCh
   if (!browser) return null;
   switch (browser.state) {
     case "online":
-      return { label: "Online", chipClass: "chip-done", detail: "dedicated browser pod ready" };
+      return { label: "Online", chipClass: "chip-done", detail: "dedicated browser ready" };
     case "starting":
-      return { label: "Starting", chipClass: "chip-pending", detail: reasonText("starting", browser.reason, "browser pod starting") };
+      return { label: "Starting", chipClass: "chip-pending", detail: reasonText("starting", browser.reason, "browser starting") };
     case "asleep":
       return { label: "Asleep", chipClass: "chip-idle", detail: "wakes with the agent" };
     case "error":
-      return { label: "Error", chipClass: "chip-error", detail: reasonText("error", browser.reason, "browser pod failed") };
+      return { label: "Error", chipClass: "chip-error", detail: reasonText("error", browser.reason, "browser failed") };
     default:
       return null;
   }

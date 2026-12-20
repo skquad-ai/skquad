@@ -13,7 +13,7 @@ describe("BrowserStateChip", () => {
   it("renders the state with its colour and reason", () => {
     const html = renderToStaticMarkup(createElement(BrowserStateChip, { browser: { state: "error", reason: "quota" } }));
     expect(html).toContain('class="chip chip-error"');
-    expect(html).toContain('title="browser pod limit reached"');
+    expect(html).toContain('title="browser limit reached"');
     expect(html).toContain(">Error<");
   });
 

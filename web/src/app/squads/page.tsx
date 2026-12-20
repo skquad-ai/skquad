@@ -125,7 +125,7 @@ export default function SquadsPage() {
         {!squads.loading && items.length === 0 ? (
           <EmptyState
             title="No squads yet"
-            hint="A squad owns agents, a board, and a namespace. Create one to get started."
+            hint="A squad owns agents and a board, kept apart from other squads. Create one to get started."
             action={
               <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
                 + Create your first squad

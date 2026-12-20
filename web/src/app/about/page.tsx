@@ -20,7 +20,7 @@ type Versions = {
 };
 
 const VERSION_ROWS: readonly { readonly key: keyof Versions; readonly label: string }[] = [
-  { key: "operator", label: "Skquad Kubernetes Operator" },
+  { key: "operator", label: "Platform operator" },
   { key: "web_ui", label: "Skquad UI" },
   { key: "api_server", label: "Skquad API server" },
   { key: "agent_runtime", label: "Skquad Agent Runtime" },

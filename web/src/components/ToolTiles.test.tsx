@@ -13,7 +13,7 @@ const items: ToolItem[] = [
     id: "exec",
     kind: "builtin",
     name: "exec",
-    description: "Run terminal commands inside the agent pod sandbox.",
+    description: "Run terminal commands inside the agent's sandbox.",
     enabled: true,
   },
   {

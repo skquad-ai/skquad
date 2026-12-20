@@ -98,19 +98,19 @@ export function validateAgentResources(settings: AgentResourcesSettings): string
 
   if (settings.cpu_request.trim() === "") errors.push(`${FIELD_LABELS.cpu_request} is required.`);
   else if (cpuReq === null)
-    errors.push(`${FIELD_LABELS.cpu_request} must be a Kubernetes CPU quantity like 100m or 0.5.`);
+    errors.push(`${FIELD_LABELS.cpu_request} must be a CPU amount like 100m or 0.5.`);
 
   if (settings.cpu_limit.trim() === "") errors.push(`${FIELD_LABELS.cpu_limit} is required.`);
   else if (cpuLim === null)
-    errors.push(`${FIELD_LABELS.cpu_limit} must be a Kubernetes CPU quantity like 500m or 1.`);
+    errors.push(`${FIELD_LABELS.cpu_limit} must be a CPU amount like 500m or 1.`);
 
   if (settings.memory_request.trim() === "") errors.push(`${FIELD_LABELS.memory_request} is required.`);
   else if (memReq === null)
-    errors.push(`${FIELD_LABELS.memory_request} must be a Kubernetes memory quantity like 128Mi or 1Gi.`);
+    errors.push(`${FIELD_LABELS.memory_request} must be a memory amount like 128Mi or 1Gi.`);
 
   if (settings.memory_limit.trim() === "") errors.push(`${FIELD_LABELS.memory_limit} is required.`);
   else if (memLim === null)
-    errors.push(`${FIELD_LABELS.memory_limit} must be a Kubernetes memory quantity like 512Mi or 1Gi.`);
+    errors.push(`${FIELD_LABELS.memory_limit} must be a memory amount like 512Mi or 1Gi.`);
 
   if (cpuReq !== null && cpuLim !== null && cpuReq > cpuLim) {
     errors.push(`${FIELD_LABELS.cpu_request} must not exceed ${FIELD_LABELS.cpu_limit}.`);

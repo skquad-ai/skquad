@@ -112,7 +112,7 @@ export function McpServerModal({
             onChange={(v) => set("network", v as McpServerForm["network"])}
             options={[
               { value: "public", label: "Public internet" },
-              { value: "internal", label: "Private network (inside the cluster)" },
+              { value: "internal", label: "Private network (inside the platform)" },
             ]}
           />
         </label>

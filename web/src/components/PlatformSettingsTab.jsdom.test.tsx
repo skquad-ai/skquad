@@ -286,7 +286,7 @@ describe("PlatformSettingsTab agent pod resources", () => {
     await userEvent.type(mem, "512MB");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Memory limit must be a Kubernetes memory quantity");
+    expect(alert).toHaveTextContent("Memory limit must be a memory amount");
     expect(env.putCalls).toHaveLength(0);
   });
 
