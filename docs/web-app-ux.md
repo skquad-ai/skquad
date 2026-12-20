@@ -56,6 +56,9 @@ The Squads page and the Agents directory share one filter bar:
 
 Both use one card grid (348 px columns, as many per row as fit). The
 dashboard, the squad Overview and the Agents directory share one agent card.
+A squad leader (an agent with a leader capability, set in the squad's
+Settings) has a Leader badge after its name on the card and in the agent
+page header.
 
 ---
 

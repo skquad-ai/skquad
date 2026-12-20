@@ -21,6 +21,8 @@ export type DashboardAgent = {
   runtime?: AgentRuntime | null;
   // Approval requests waiting for an answer; absent means none.
   pending_approvals?: number;
+  // Holds a leader capability in its squad; absent means not a leader.
+  leader?: boolean;
 };
 
 export type DashboardSquad = {

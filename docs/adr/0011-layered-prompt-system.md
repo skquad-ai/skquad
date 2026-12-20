@@ -196,6 +196,22 @@ tier is not sanitized as a whole, because it names the block tags
 itself, so a free-text agent or squad name could otherwise close the
 platform block. User-editable tiers keep the fail-closed re-check.
 
+**Leader agents (2026-12-21):** a squad owner can give agents leader
+capabilities in the squad's board policy (ADR-0016 D5). For a leader, the
+`<skquad_identity>` block adds a paragraph saying that it leads its squad
+and listing the leader actions open to it right now: create tasks ready
+to do (`can_prioritize`, `board.create_task` with `ready=true`), assign
+tasks to squad-mates (`can_assign_others`, `board.assign`), and approve
+squad-mates' in-review tasks (`board.approve`, only while the squad's
+`leader_approval_allowed` is on). An action is listed only when the
+agent's board tool for it is enabled on the platform and granted to the
+agent, the same checks the server runs on the call. A leader with no open
+action is told so. Agents without a grant get no leader text.
+`{{squad.roster}}` marks leaders with " — squad leader", and the platform
+copy says squad-mates take questions about priorities to them. The text
+follows the live policy: a grant change changes the composition hash, so
+the runtime's ETag fetch picks it up on the agent's next wake.
+
 **Operator note:** `SKQUAD_PLATFORM_PROMPT_FILE` overrides replace the
 embedded block wholesale; an override should include equivalent
 TOOLS / MODEL / FAILURE-PLAYBOOK sections or the agent loses them.

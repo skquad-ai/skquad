@@ -362,7 +362,8 @@ expiry (48 hours by default; `approval_expiry_hours` on `/admin/settings`,
 expiring a confirmation marks its inbox message read. Agent reads
 (`GET /agents/:id`, `GET /squads/:id/agents`, the dashboard's agents) carry
 `pending_approvals`, the number of the agent's pending confirmations
-(omitted at 0).
+(omitted at 0), and `leader`, true when the agent holds a leader
+capability in its squad's board policy (ADR-0016 D5; omitted when false).
 
 `exec` confirmations (ADR-0028 D3) hang off the `system-exec` resource and
 carry `exec_argv`. Only the owner of the agent's squad approves, denies or

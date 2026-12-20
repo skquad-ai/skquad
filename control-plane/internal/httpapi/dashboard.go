@@ -94,6 +94,9 @@ type DashboardAgent struct {
 	// PendingApprovals is how many of the agent's approval requests are
 	// waiting for an answer, as on the agent API. Omitted when zero.
 	PendingApprovals int `json:"pending_approvals,omitempty"`
+	// Leader is whether the agent holds a leader capability in its squad
+	// (ADR-0016 D5), as on the agent API. Omitted when false.
+	Leader bool `json:"leader,omitempty"`
 }
 
 type DashboardSquad struct {
@@ -244,7 +247,7 @@ func (s *Server) dashboardSquadEntry(ctx context.Context, squad *domain.Squad, o
 		entry.Cost = costFromMetering(usage)
 	}
 
-	agents, err := s.dashboardAgents(ctx, squad.ID, squadTasks, modelLabels, runtimes)
+	agents, err := s.dashboardAgents(ctx, squad, squadTasks, modelLabels, runtimes)
 	if err != nil {
 		return entry, err
 	}
@@ -254,8 +257,8 @@ func (s *Server) dashboardSquadEntry(ctx context.Context, squad *domain.Squad, o
 
 // dashboardAgents builds the per-agent dashboard rows for a squad, using
 // the squad's already-fetched task list for the current/last picks.
-func (s *Server) dashboardAgents(ctx context.Context, squadID string, squadTasks []*domain.Task, modelLabels map[string]string, runtimes map[string]domain.AgentRuntime) ([]DashboardAgent, error) {
-	agents, err := s.store.ListAgents(ctx, squadID)
+func (s *Server) dashboardAgents(ctx context.Context, squad *domain.Squad, squadTasks []*domain.Task, modelLabels map[string]string, runtimes map[string]domain.AgentRuntime) ([]DashboardAgent, error) {
+	agents, err := s.store.ListAgents(ctx, squad.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -269,6 +272,7 @@ func (s *Server) dashboardAgents(ctx context.Context, squadID string, squadTasks
 			Name:    agent.Name,
 			Role:    agent.Role,
 			Status:  agent.Status,
+			Leader:  squad.BoardPolicy.IsLeader(agent.ID),
 		}
 		if agent.AIModelID != "" {
 			da.Model = modelLabels[agent.AIModelID]

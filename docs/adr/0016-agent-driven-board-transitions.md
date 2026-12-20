@@ -133,6 +133,12 @@ agents create tasks only in `backlog` and can only assign to themselves.
 Leader approval of others' work is a **separate, opt-in squad setting**
 — see D8 (`leader_approval_allowed`).
 
+A leader learns that it leads from its composed prompt: the identity block
+lists the leader actions open to it, and the squad roster marks every
+leader (ADR-0011, "Leader agents"). The agent API and the dashboard carry
+a computed `leader` flag, and the web app shows a Leader badge on the
+agent card and the agent page header.
+
 ### D8 — Squad Configuration page with Board Policy
 
 There is **no squad configuration UI today** (only global `/settings`

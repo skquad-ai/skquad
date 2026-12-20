@@ -109,6 +109,9 @@ export type Agent = {
   // How many of the agent's approval requests wait for an answer.
   // Absent means none (or an older control plane).
   pending_approvals?: number;
+  // Whether the agent holds a leader capability in its squad. Absent
+  // means not a leader (or an older control plane).
+  leader?: boolean;
   created_at?: string;
   updated_at?: string;
 };

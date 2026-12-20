@@ -4705,3 +4705,14 @@ D
 - Commands: go vet + go test (SquadEgress|SquadPatch|SquadCreate|ToolsView); helm render with agentEgress on and off; check_browser_proxy_template.sh; web tsc; vitest (172 files, 2462 tests pass).
 - Result: PR opened; not merged.
 - Next: review; then the ADR-0029 drills and flips (agent egress waits on the node anti-spoof rules), S-459.
+## 2026-12-21 01:02 ACDT — S-498 Leader agents: the prompt says the agent leads; Leader badge
+- Objective: leader capabilities (Squad settings → Leader capabilities, Board policy → leader may approve) were only enforced server-side. The composed prompt never told an agent it leads, so leaders rarely used the actions, and the UI did not show who leads. Ross asked for both.
+- Files changed:
+  - control-plane/internal/promptcompo: `Facts.Leader` + three action flags; `leaderText` adds a paragraph to `<skquad_identity>` for leaders, listing only the open actions (create ready tasks, assign squad-mates, approve squad-mates' in-review work) or saying none is open; platform_prompt.md explains the roster's "squad leader" mark; golden refreshed.
+  - control-plane/internal/httpapi/prompt_handlers.go: `applyLeaderFacts` (grant AND board tool enabled on the platform AND granted to the agent; approval also needs `leader_approval_allowed`); `buildSquadRoster` marks leaders " — squad leader".
+  - control-plane: computed `leader` on `domain.Agent` (GET /agents/{id}, GET /squads/{id}/agents) and `DashboardAgent`; not persisted.
+  - web: `LeaderBadge` after the name on `AgentTile` (dashboard, squad Overview, Agents directory) and in the agent page header; `.agent-tile-name-row` + `.leader-badge` in globals.css (accent tokens, all themes).
+  - docs: ADR-0011 (Leader agents), ADR-0016 D5, api-design.md, web-app-ux.md.
+- Tests: promptcompo leader/partial/no-open-action/non-leader/roster copy; httpapi roster marks, composed prompt follows grants, squad switch and tool grants, hash changes on a grant change, `leader` on agent get/list/dashboard; web tile and header badge tests.
+- Commands: `go vet ./...`, `go test ./...` (all ok); web `npx tsc --noEmit`, `npx vitest run` (170 files, 2,449 tests), `npm run build`; globals.css braces balanced; internal names check ok.
+- Next: PR, CI, review and deploy by Sherlock (api-server + web), then a live check: grant a leader on the test env and read its effective prompt.

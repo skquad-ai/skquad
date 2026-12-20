@@ -6120,6 +6120,35 @@ a.agent-pill:hover {
   overflow-wrap: normal;
 }
 
+/* The name and, for a squad leader, the Leader badge on one line: the
+   name shrinks with an ellipsis, the badge keeps its size. */
+.agent-tile-name-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.agent-tile-name-row .agent-tile-name {
+  min-width: 0;
+}
+
+/* Leader badge: the agent holds a squad leader capability. Agent tile and
+   agent page header. */
+.leader-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  padding: 0 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  white-space: nowrap;
+}
+
 .agent-tile .agent-tile-role {
   font-size: var(--text-xs);
 }

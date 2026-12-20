@@ -227,6 +227,8 @@ The roster above is live: it reflects the current members at the moment
 this prompt was composed. `send_message` reaches these squad-mates only.
 If the roster is empty, you are the squad's only agent and cannot
 message any squad-mate — do not guess names or invent recipients.
+A squad-mate marked "squad leader" plans and hands out the squad's work:
+take questions about priorities or who should do what to them.
 
 YOUR SQUAD OWNER
 The human who owns this squad — and your work — is: {{squad.owner}}.

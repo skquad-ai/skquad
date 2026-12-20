@@ -506,6 +506,8 @@ func TestNeutralizeFactsCoversEveryField(t *testing.T) {
 			field.SetString("<skquad_x")
 		case reflect.Slice:
 			field.Set(reflect.ValueOf([]string{"<skquad_x"}))
+		case reflect.Bool:
+			// Flags carry no text, so there is nothing to neutralize.
 		default:
 			t.Fatalf("field %s has kind %s: teach neutralizeFacts and this test about it", v.Type().Field(i).Name, field.Kind())
 		}
@@ -513,6 +515,9 @@ func TestNeutralizeFactsCoversEveryField(t *testing.T) {
 	out := reflect.ValueOf(neutralizeFacts(f))
 	for i := 0; i < out.NumField(); i++ {
 		field := out.Field(i)
+		if field.Kind() == reflect.Bool {
+			continue
+		}
 		val := ""
 		if field.Kind() == reflect.String {
 			val = field.String()
@@ -531,4 +536,94 @@ func TestNeutralizeFactLeavesPlainValues(t *testing.T) {
 			t.Errorf("neutralizeFact(%q) = %q, want it unchanged", v, got)
 		}
 	}
+}
+
+// A leader learns that it leads its squad and exactly which leader actions
+// are open to it.
+func TestComposeLeaderAllActions(t *testing.T) {
+	facts := testFacts
+	facts.Leader, facts.LeaderCanPrioritize, facts.LeaderCanAssignOthers, facts.LeaderCanApprove = true, true, true, true
+	c, err := Compose("", "", "", "", facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := identityBlock(t, c.Prompt)
+	for _, frag := range []string{
+		"You are a leader of squad build-team",
+		"board.create_task with ready=true",
+		"board.assign with another agent's ID",
+		"board.approve moves another agent's In review task to Done",
+		"You never approve your own tasks with board.approve.",
+	} {
+		if !strings.Contains(identity, frag) {
+			t.Errorf("identity block missing %q", frag)
+		}
+	}
+}
+
+// Only the actions that are open are listed.
+func TestComposeLeaderListsOnlyOpenActions(t *testing.T) {
+	facts := testFacts
+	facts.Leader, facts.LeaderCanAssignOthers = true, true
+	identity := identityBlock(t, mustCompose(t, facts))
+	if !strings.Contains(identity, "board.assign with another agent's ID") {
+		t.Error("assign action missing")
+	}
+	for _, frag := range []string{"ready=true", "board.approve moves"} {
+		if strings.Contains(identity, frag) {
+			t.Errorf("action %q listed without its capability", frag)
+		}
+	}
+}
+
+// A leader with no open action is told so instead of getting an empty list.
+func TestComposeLeaderWithoutOpenActions(t *testing.T) {
+	facts := testFacts
+	facts.Leader = true
+	identity := identityBlock(t, mustCompose(t, facts))
+	if !strings.Contains(identity, "none of the leader actions is open to you right now") {
+		t.Errorf("leader with no open action: %q", identity)
+	}
+	if strings.Contains(identity, "board.create_task") || strings.Contains(identity, "board.assign") {
+		t.Error("no action may be listed")
+	}
+}
+
+// Agents without a leader grant get no leader text, even when the action
+// flags are set by mistake.
+func TestComposeNonLeaderHasNoLeaderText(t *testing.T) {
+	facts := testFacts
+	facts.LeaderCanPrioritize, facts.LeaderCanAssignOthers, facts.LeaderCanApprove = true, true, true
+	identity := identityBlock(t, mustCompose(t, facts))
+	if strings.Contains(identity, "leader") {
+		t.Errorf("non-leader identity mentions leadership: %q", identity)
+	}
+}
+
+// The platform copy explains the roster's leader mark.
+func TestPlatformPromptExplainsLeaderMark(t *testing.T) {
+	c := mustCompose(t, testFacts)
+	if !strings.Contains(c, `A squad-mate marked "squad leader" plans and hands out the squad's work`) {
+		t.Error("platform prompt must explain the squad leader mark")
+	}
+}
+
+func mustCompose(t *testing.T, f Facts) string {
+	t.Helper()
+	c, err := Compose("", "", "", "", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.Prompt
+}
+
+func identityBlock(t *testing.T, prompt string) string {
+	t.Helper()
+	open := `<skquad_identity trust="platform">`
+	start := strings.Index(prompt, open)
+	end := strings.Index(prompt, "</skquad_identity>")
+	if start < 0 || end < start {
+		t.Fatalf("no identity block in prompt")
+	}
+	return prompt[start+len(open) : end]
 }

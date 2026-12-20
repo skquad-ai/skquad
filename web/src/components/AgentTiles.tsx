@@ -6,7 +6,8 @@
 //
 // S-397 (UI v3) anatomy, top to bottom:
 //   * initials avatar, name and role on one line each (never wrapping), and
-//     the status chip on the right;
+//     the status chip on the right; a Leader badge follows the name when
+//     the agent leads its squad;
 //   * what the agent is doing: the current task, else the last one, as
 //     `REF · title`, clamped to two lines;
 //   * a footer with the model, the month-to-date cost and, when the caller
@@ -16,6 +17,7 @@
 // status chip says "Running"; failed agents keep a red border.
 
 import Link from "next/link";
+import { LeaderBadge } from "./LeaderBadge";
 import { RuntimePresence } from "./RuntimePresence";
 import { StatusChip } from "./StatusChip";
 import { agentInitials, type ActivityBar } from "../lib/directory";
@@ -95,14 +97,17 @@ export function AgentTile({
   // all at load time on the same server that answers /proxy, which slowed
   // the page's own data. Links in other lists and cards do the same.
   return (
-    <Link href={href} prefetch={false} className={agentTileClass(status, variant)} aria-label={`${agent.name}, ${status}`}>
+    <Link href={href} prefetch={false} className={agentTileClass(status, variant)} aria-label={`${agent.name}${agent.leader ? ", squad leader" : ""}, ${status}`}>
       <span className="agent-tile-head">
         <span className="agent-tile-avatar" aria-hidden="true">
           {agentInitials(agent.name)}
         </span>
         <span className="agent-tile-id">
-          <span className="agent-tile-name" title={agent.name}>
-            {agent.name}
+          <span className="agent-tile-name-row">
+            <span className="agent-tile-name" title={agent.name}>
+              {agent.name}
+            </span>
+            {agent.leader ? <LeaderBadge /> : null}
           </span>
           <span className="agent-tile-role" title={orText(agent.role, undefined)}>
             {agent.role ? agent.role : "No role set"}

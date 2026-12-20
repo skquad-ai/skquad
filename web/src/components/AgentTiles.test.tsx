@@ -224,3 +224,27 @@ describe("AgentTile presence (S-473)", () => {
     expect(tile(base)).not.toContain("presence");
   });
 });
+
+describe("Leader badge on the agent tile", () => {
+  const render = (agent: Agent) => renderToStaticMarkup(createElement(AgentTile, { agent, href: "/x" }));
+
+  it("shows a Leader badge after the name of a squad leader", () => {
+    const html = render({ id: "l1", squad_id: "s1", name: "Lead", role: "planner", status: "idle", leader: true });
+    expect(html).toContain('class="leader-badge"');
+    expect(html).toContain(">Leader</span>");
+    expect(html).toContain('aria-label="Lead, squad leader, idle"');
+    // The badge sits in the name row, after the name.
+    expect(html.indexOf(">Lead</span>")).toBeLessThan(html.indexOf("leader-badge"));
+  });
+
+  it("shows no badge for an agent without a leader capability", () => {
+    for (const agent of [
+      { id: "m1", squad_id: "s1", name: "Member", status: "idle", leader: false },
+      { id: "m2", squad_id: "s1", name: "Older", status: "idle" },
+    ] as Agent[]) {
+      const html = render(agent);
+      expect(html).not.toContain("leader-badge");
+      expect(html).not.toContain("squad leader");
+    }
+  });
+});

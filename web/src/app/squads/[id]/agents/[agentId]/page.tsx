@@ -13,6 +13,7 @@ import { PromptRevisionsPanel } from "../../../../../components/PromptRevisionsP
 import { PromptTierEditor } from "../../../../../components/PromptTierEditor";
 import { Modal, ModalForm } from "../../../../../components/Modal";
 import { StatusChip } from "../../../../../components/StatusChip";
+import { LeaderBadge } from "../../../../../components/LeaderBadge";
 import { RuntimePresence } from "../../../../../components/RuntimePresence";
 import { activityRows, parseAuditPage } from "../../../../../lib/auditView";
 import {
@@ -693,6 +694,7 @@ function AgentHeader({
       <div className="agent-header-id">
         <div className="agent-header-title">
           <h1>{agent?.name ?? "Agent"}</h1>
+          {agent?.leader ? <LeaderBadge /> : null}
           {agent ? <StatusChip status={agentStatus(agent)} /> : null}
           <RuntimePresence agent={agent} />
         </div>

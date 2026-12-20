@@ -202,6 +202,11 @@ type Agent struct {
 	// agent API responses so the web app can show the agent as waiting
 	// for approval. Omitted when zero or not read.
 	PendingApprovals int `json:"pending_approvals,omitempty"`
+	// Leader is whether the agent holds a leader capability in its squad
+	// (ADR-0016 D5: any grant in the squad's board policy). NOT
+	// persisted; set by the agent API responses so the web app can badge
+	// leaders. Omitted when false or not read.
+	Leader bool `json:"leader,omitempty"`
 }
 
 // AgentRuntime reports whether an agent's pod is up (S-473).

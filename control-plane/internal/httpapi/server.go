@@ -3487,6 +3487,7 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 	}
 	s.attachBrowserStates(r.Context(), squad.ID, agents...)
 	s.attachPendingApprovals(r.Context(), agents...)
+	attachLeaderFlags(squad.BoardPolicy, agents...)
 	writeJSON(w, http.StatusOK, agents)
 }
 
@@ -3497,7 +3498,20 @@ func (s *Server) getAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	s.attachBrowserStates(r.Context(), agent.SquadID, agent)
 	s.attachPendingApprovals(r.Context(), agent)
+	// Fail-soft like the other read-only decorations: a squad read error
+	// leaves the agent without the leader flag rather than failing the read.
+	if squad, err := s.store.GetSquad(r.Context(), agent.SquadID); err == nil {
+		attachLeaderFlags(squad.BoardPolicy, agent)
+	}
 	writeJSON(w, http.StatusOK, agent)
+}
+
+// attachLeaderFlags marks the agents that hold a leader capability in
+// their squad's board policy (ADR-0016 D5).
+func attachLeaderFlags(policy domain.BoardPolicy, agents ...*domain.Agent) {
+	for _, a := range agents {
+		a.Leader = policy.IsLeader(a.ID)
+	}
 }
 
 // updateAgentRequest is the PATCH body for an agent (WP8 / 0014: legacy

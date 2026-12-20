@@ -1254,6 +1254,21 @@ describe("chat thread", () => {
     expect(env.refreshes).not.toContain("/squads/sq1/agents");
   });
 
+  it("a squad leader gets a Leader badge in the header; other agents do not", async () => {
+    env.agents = [agent({ leader: true })];
+    const { unmount } = render(<AgentProfilePage />);
+    const header = document.querySelector(".agent-header") as HTMLElement;
+    expect(await within(header).findByText("Leader")).toHaveClass("leader-badge");
+    unmount();
+
+    env.agents = [agent()];
+    render(<AgentProfilePage />);
+    const plain = document.querySelector(".agent-header") as HTMLElement;
+    expect(await within(plain).findByRole("heading", { name: "coder" })).toBeInTheDocument();
+    expect(within(plain).getByText("Running")).toBeInTheDocument();
+    expect(within(plain).queryByText("Leader")).not.toBeInTheDocument();
+  });
+
   it("a stored reply rereads the agent list", async () => {
     env.replyTick = 1;
     render(<AgentProfilePage />);

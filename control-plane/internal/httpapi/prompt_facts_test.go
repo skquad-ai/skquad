@@ -235,8 +235,105 @@ func TestBuildSquadRosterSkipsSelf(t *testing.T) {
 		{ID: "a-1", Name: "mark", Role: "Marketing Leader"},
 		{ID: "a-2", Name: "watson"},
 	}
-	require.Equal(t, []string{"watson"}, buildSquadRoster(agents, "a-1"))
-	require.Empty(t, buildSquadRoster(agents[:1], "a-1"))
+	require.Equal(t, []string{"watson"}, buildSquadRoster(agents, "a-1", domain.BoardPolicy{}))
+	require.Empty(t, buildSquadRoster(agents[:1], "a-1", domain.BoardPolicy{}))
+}
+
+func TestBuildSquadRosterMarksLeaders(t *testing.T) {
+	agents := []*domain.Agent{
+		{ID: "a-1", Name: "mark", Role: "Marketing Leader"},
+		{ID: "a-2", Name: "watson", Role: "writer"},
+		{ID: "a-3", Name: "lee"},
+		{ID: "a-4", Name: "zed"},
+	}
+	policy := domain.BoardPolicy{LeaderGrants: map[string]domain.LeaderGrant{
+		"a-2": {CanAssignOthers: true},
+		"a-3": {CanPrioritize: true},
+		"a-4": {}, // an all-false grant is not a leader
+	}}
+	require.Equal(t,
+		[]string{"watson (writer) — squad leader", "lee — squad leader", "zed"},
+		buildSquadRoster(agents, "a-1", policy))
+}
+
+// setLeaderPolicy stores a board policy granting the agent leader
+// capabilities, with the squad's leader approval switch as given.
+func setLeaderPolicy(t *testing.T, store *storage.MemoryStore, agent *domain.Agent, grant domain.LeaderGrant, approval bool) {
+	t.Helper()
+	_, err := store.UpdateBoardPolicy(context.Background(), agent.SquadID, domain.BoardPolicy{
+		LeaderApprovalAllowed: &approval,
+		LeaderGrants:          map[string]domain.LeaderGrant{agent.ID: grant},
+	})
+	require.NoError(t, err)
+}
+
+// storeBuiltinGrants replaces the agent's built-in tool grants.
+func storeBuiltinGrants(t *testing.T, store *storage.MemoryStore, agentID string, tools []string) {
+	t.Helper()
+	ctx := context.Background()
+	current, err := store.ListAgentBuiltinGrants(ctx, agentID)
+	require.NoError(t, err)
+	etag := domain.BuiltinGrantsETag(domain.CanonicalBuiltinGrants(current))
+	require.NoError(t, store.SetAgentBuiltinGrants(ctx, agentID, tools, etag, "owner-1"))
+}
+
+var allBoardTools = []string{
+	domain.BuiltinToolBoardCreateTask, domain.BuiltinToolBoardAssign, domain.BuiltinToolBoardClaim,
+	domain.BuiltinToolBoardComplete, domain.BuiltinToolBoardBlock, domain.BuiltinToolBoardUnblock,
+	domain.BuiltinToolBoardReopen, domain.BuiltinToolBoardRequestChanges, domain.BuiltinToolBoardApprove,
+}
+
+// A leader with every grant and the board tools learns all three actions.
+func TestComposePromptLeaderAllActions(t *testing.T) {
+	s, store, agent := factTestSetup(t)
+	setLeaderPolicy(t, store, agent, domain.LeaderGrant{CanPrioritize: true, CanAssignOthers: true}, true)
+	storeBuiltinGrants(t, store, agent.ID, allBoardTools)
+
+	comp, err := s.composePromptForAgent(context.Background(), agent)
+	require.NoError(t, err)
+	require.Contains(t, comp.Prompt, "You are a leader of squad facts-squad")
+	require.Contains(t, comp.Prompt, "board.create_task with ready=true")
+	require.Contains(t, comp.Prompt, "board.assign with another agent's ID")
+	require.Contains(t, comp.Prompt, "board.approve moves another agent's In review task to Done")
+}
+
+// The squad's approval switch and the agent's tool grants narrow the list.
+func TestComposePromptLeaderActionsFollowPolicyAndTools(t *testing.T) {
+	s, store, agent := factTestSetup(t)
+	setLeaderPolicy(t, store, agent, domain.LeaderGrant{CanPrioritize: true, CanAssignOthers: true}, false)
+	// board.assign not granted: assigning others is not open either.
+	storeBuiltinGrants(t, store, agent.ID, []string{domain.BuiltinToolBoardCreateTask, domain.BuiltinToolBoardApprove})
+
+	comp, err := s.composePromptForAgent(context.Background(), agent)
+	require.NoError(t, err)
+	require.Contains(t, comp.Prompt, "board.create_task with ready=true")
+	require.NotContains(t, comp.Prompt, "board.assign with another agent's ID")
+	require.NotContains(t, comp.Prompt, "board.approve moves another agent's In review task to Done")
+}
+
+// No grant, no leader text: the same agent with the tools but no
+// leader capability composes without it.
+func TestComposePromptNonLeaderHasNoLeaderText(t *testing.T) {
+	s, store, agent := factTestSetup(t)
+	storeBuiltinGrants(t, store, agent.ID, allBoardTools)
+
+	comp, err := s.composePromptForAgent(context.Background(), agent)
+	require.NoError(t, err)
+	require.NotContains(t, comp.Prompt, "You are a leader of squad")
+}
+
+// A grant change changes the composition hash, so the runtime's ETag
+// fetch picks it up on the next wake.
+func TestComposePromptLeaderGrantChangesHash(t *testing.T) {
+	s, store, agent := factTestSetup(t)
+	storeBuiltinGrants(t, store, agent.ID, allBoardTools)
+	before, err := s.composePromptForAgent(context.Background(), agent)
+	require.NoError(t, err)
+
+	setLeaderPolicy(t, store, agent, domain.LeaderGrant{CanAssignOthers: true}, false)
+	after, err := s.composePromptForAgent(context.Background(), agent)
+	require.NoError(t, err)
+	require.NotEqual(t, before.SHA256, after.SHA256)
 }
 
 func TestComposePromptOwnerRendered(t *testing.T) {
