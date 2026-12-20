@@ -4,8 +4,6 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ActivityFeed } from "../../../../../components/ActivityFeed";
-import { AuthGate } from "../../../../../components/AuthGate";
-import { AppShell } from "../../../../../components/AppShell";
 import { ConfirmDialog } from "../../../../../components/ConfirmDialog";
 import { EmptyState } from "../../../../../components/EmptyState";
 import { MarkdownMessage } from "../../../../../components/MarkdownMessage";
@@ -1093,143 +1091,137 @@ export default function AgentProfilePage() {
 
   if (!agent && !agents.loading) {
     return (
-      <AuthGate>
-        <AppShell>
-          <EmptyState title="Agent not found" hint="It may have been removed from this squad." />
-        </AppShell>
-      </AuthGate>
+      <EmptyState title="Agent not found" hint="It may have been removed from this squad." />
     );
   }
 
   return (
-    <AuthGate>
-      <AppShell>
-        <AgentHeader
-          agent={agent}
-          squadId={squadId}
-          squadName={squadName}
-          restartNote={restartNote}
-          live={live}
-          stalled={stalled}
-        />
+    <>
+      <AgentHeader
+        agent={agent}
+        squadId={squadId}
+        squadName={squadName}
+        restartNote={restartNote}
+        live={live}
+        stalled={stalled}
+      />
 
-        <AgentSectionTabs tab={tab} onSelect={setTab} />
+      <AgentSectionTabs tab={tab} onSelect={setTab} />
 
-        {tab === "scheduled" ? <AgentScheduledJobsPanel agentId={agentId} /> : null}
-        {tab === "memory" ? <AgentMemoryPanel agentId={agentId} canAdd={ownsSquad} /> : null}
+      {tab === "scheduled" ? <AgentScheduledJobsPanel agentId={agentId} /> : null}
+      {tab === "memory" ? <AgentMemoryPanel agentId={agentId} canAdd={ownsSquad} /> : null}
 
-        {tab === "workspace" && ownerKnown ? (
-          <WorkspaceExplorer agentId={agentId} token={token} ownerOnly={!ownsSquad} />
-        ) : null}
+      {tab === "workspace" && ownerKnown ? (
+        <WorkspaceExplorer agentId={agentId} token={token} ownerOnly={!ownsSquad} />
+      ) : null}
 
-        {tab === "chat" ? (
-          <AgentChatSection
-            agent={agent}
-            agentId={agentId}
-            squadId={squadId}
-            token={token}
-            messages={chat.data || []}
-            liveTurns={chatStream.turns}
-            chatNote={chatNote}
-            llmLabel={modelInfo.label}
-            contextTokens={contextTokens}
-            contextWindow={modelInfo.contextWindow}
-            thinkingLevel={resolveThinkingLevel(agent?.thinking_level, modelInfo.thinkingLevels, modelInfo.defaultThinkingLevel)}
-            thinkingLevels={modelInfo.thinkingLevels}
-            thinkingBusy={thinkingBusy}
-            onThinkingLevelChange={saveThinkingLevel}
-            onSent={() => chat.refresh()}
-            taskThread={taskThread}
-            taskIndex={taskIndex}
-            live={live}
-            stalled={stalled}
-            onOpenTaskThread={setTaskThread}
-            onCloseSidePanel={() => setTaskThread(null)}
-            onSlashReset={() => setConfirmReset(true)}
-            onSlashWake={() => {
-              // Slash "/wake": same endpoint as wake-on-typing, but the
-              // user asked explicitly — report it in the chat note.
-              setChatNote("Wake requested.");
-              apiPost(`/agents/${agentId}/wake`, token, {}).catch((err) =>
-                setChatNote(errMsg(err, "wake failed")),
-              );
-            }}
-            onSlashRestart={() => setConfirmRestart(true)}
-          />
-        ) : null}
-
-        {tab === "config" && agent ? (
-          <AgentConfigPane
-            key={agentId}
-            agent={agent}
-            token={token}
-            squadId={squadId}
-            boundModelLabel={modelInfo.label}
-            thinkingLevels={modelInfo.thinkingLevels}
-            defaultThinkingLevel={modelInfo.defaultThinkingLevel}
-            flavors={parseAgentFlavors(flavorOptions.data)}
-            grants={resourceGrants}
-            activityEntries={agentActivity}
-            identityBusy={identityBusy}
-            identityError={identityError}
-            onGrantClick={(builtinGrantsSupported) => setGrantModal({ editing: null, builtinGrantsSupported })}
-            onEditGrant={(g, builtinGrantsSupported) => setGrantModal({ editing: g, builtinGrantsSupported })}
-            onRevoke={async (grant) => {
-              try {
-                await revokeAgentGrant(agentId, token, grant);
-              } finally {
-                // Success or not, re-read: a failure may mean the list is stale.
-                perms.refresh();
-              }
-            }}
-            onGrantsChanged={perms.refresh}
-            onIdentityAction={() =>
-              runIdentityAction(agentId, agent?.identity_id, token, agents.refresh, setIdentityBusy, setIdentityError)
-            }
-            onPreviewEffective={() => setPreviewEffective(true)}
-            onRequestDelete={() => setDeleting(true)}
-            onSaved={() => {
-              agents.refresh();
-              perms.refresh();
-            }}
-            ownsSquad={ownsSquad}
-          />
-        ) : null}
-
-        <AgentProfileOverlays
+      {tab === "chat" ? (
+        <AgentChatSection
           agent={agent}
           agentId={agentId}
+          squadId={squadId}
           token={token}
-          resourceGrants={resourceGrants}
-          deleting={deleting}
-          confirmReset={confirmReset}
-          confirmRestart={confirmRestart}
-          grantModal={grantModal}
-          previewEffective={previewEffective}
-          onDelete={async () => {
-            await apiDelete(`/agents/${agentId}`, token);
-            router.push(`/squads/${squadId}/agents`);
+          messages={chat.data || []}
+          liveTurns={chatStream.turns}
+          chatNote={chatNote}
+          llmLabel={modelInfo.label}
+          contextTokens={contextTokens}
+          contextWindow={modelInfo.contextWindow}
+          thinkingLevel={resolveThinkingLevel(agent?.thinking_level, modelInfo.thinkingLevels, modelInfo.defaultThinkingLevel)}
+          thinkingLevels={modelInfo.thinkingLevels}
+          thinkingBusy={thinkingBusy}
+          onThinkingLevelChange={saveThinkingLevel}
+          onSent={() => chat.refresh()}
+          taskThread={taskThread}
+          taskIndex={taskIndex}
+          live={live}
+          stalled={stalled}
+          onOpenTaskThread={setTaskThread}
+          onCloseSidePanel={() => setTaskThread(null)}
+          onSlashReset={() => setConfirmReset(true)}
+          onSlashWake={() => {
+            // Slash "/wake": same endpoint as wake-on-typing, but the
+            // user asked explicitly — report it in the chat note.
+            setChatNote("Wake requested.");
+            apiPost(`/agents/${agentId}/wake`, token, {}).catch((err) =>
+              setChatNote(errMsg(err, "wake failed")),
+            );
           }}
-          onConfirmReset={async () => {
-            setConfirmReset(false);
-            await runResetChat(agentId, token, setChatNote, chat.refresh);
+          onSlashRestart={() => setConfirmRestart(true)}
+        />
+      ) : null}
+
+      {tab === "config" && agent ? (
+        <AgentConfigPane
+          key={agentId}
+          agent={agent}
+          token={token}
+          squadId={squadId}
+          boundModelLabel={modelInfo.label}
+          thinkingLevels={modelInfo.thinkingLevels}
+          defaultThinkingLevel={modelInfo.defaultThinkingLevel}
+          flavors={parseAgentFlavors(flavorOptions.data)}
+          grants={resourceGrants}
+          activityEntries={agentActivity}
+          identityBusy={identityBusy}
+          identityError={identityError}
+          onGrantClick={(builtinGrantsSupported) => setGrantModal({ editing: null, builtinGrantsSupported })}
+          onEditGrant={(g, builtinGrantsSupported) => setGrantModal({ editing: g, builtinGrantsSupported })}
+          onRevoke={async (grant) => {
+            try {
+              await revokeAgentGrant(agentId, token, grant);
+            } finally {
+              // Success or not, re-read: a failure may mean the list is stale.
+              perms.refresh();
+            }
           }}
-          onConfirmRestart={async () => {
-            setConfirmRestart(false);
-            await runRestartAgent(agentId, token, setRestartNote);
-          }}
-          onCloseDeleting={() => setDeleting(false)}
-          onCloseReset={() => setConfirmReset(false)}
-          onCloseRestart={() => setConfirmRestart(false)}
-          onCloseGranting={() => setGrantModal(null)}
-          onGranted={() => {
-            setGrantModal(null);
+          onGrantsChanged={perms.refresh}
+          onIdentityAction={() =>
+            runIdentityAction(agentId, agent?.identity_id, token, agents.refresh, setIdentityBusy, setIdentityError)
+          }
+          onPreviewEffective={() => setPreviewEffective(true)}
+          onRequestDelete={() => setDeleting(true)}
+          onSaved={() => {
+            agents.refresh();
             perms.refresh();
           }}
-          onClosePreview={() => setPreviewEffective(false)}
+          ownsSquad={ownsSquad}
         />
-      </AppShell>
-    </AuthGate>
+      ) : null}
+
+      <AgentProfileOverlays
+        agent={agent}
+        agentId={agentId}
+        token={token}
+        resourceGrants={resourceGrants}
+        deleting={deleting}
+        confirmReset={confirmReset}
+        confirmRestart={confirmRestart}
+        grantModal={grantModal}
+        previewEffective={previewEffective}
+        onDelete={async () => {
+          await apiDelete(`/agents/${agentId}`, token);
+          router.push(`/squads/${squadId}/agents`);
+        }}
+        onConfirmReset={async () => {
+          setConfirmReset(false);
+          await runResetChat(agentId, token, setChatNote, chat.refresh);
+        }}
+        onConfirmRestart={async () => {
+          setConfirmRestart(false);
+          await runRestartAgent(agentId, token, setRestartNote);
+        }}
+        onCloseDeleting={() => setDeleting(false)}
+        onCloseReset={() => setConfirmReset(false)}
+        onCloseRestart={() => setConfirmRestart(false)}
+        onCloseGranting={() => setGrantModal(null)}
+        onGranted={() => {
+          setGrantModal(null);
+          perms.refresh();
+        }}
+        onClosePreview={() => setPreviewEffective(false)}
+      />
+    </>
   );
 }
 

@@ -30,8 +30,6 @@
 // hidden.
 
 import { useState, type ReactNode } from "react";
-import { AuthGate } from "../../components/AuthGate";
-import { AppShell } from "../../components/AppShell";
 import { BarChart } from "../../components/BarChart";
 import { EmptyState } from "../../components/EmptyState";
 import { MetricTile } from "../../components/MetricTile";
@@ -150,69 +148,65 @@ export default function DashboardPage() {
   });
 
   return (
-    <AuthGate>
-      <AppShell>
-        <div className="dashboard">
-          <div className="page-head">
-            <h1 className="page-title">Dashboard</h1>
-            {data ? (
-              <span className="page-head-sub">
-                {isAdmin ? "Platform-wide · you are a platform admin" : "Your squads and the ones shared with you"}
-              </span>
-            ) : null}
-            <div className="page-head-actions">
-              <DateRangePicker range={range} onChange={setRange} label="Date range" />
-            </div>
-          </div>
-          {error ? <div className="notice error">{error}</div> : null}
-          {usageError ? <div className="notice error">Usage series unavailable: {usageError}</div> : null}
-          {loading && !data ? (
-            <EmptyState title="Loading your dashboard…" hint="Checking services, squads, costs and providers." />
-          ) : (
-            <>
-              <MetricGrid
-                totals={totals}
-                isAdmin={isAdmin}
-                usage={usage}
-                currency={currency}
-                range={range}
-                platformBudget={budgets?.platform}
-                health={health}
-              />
-
-              <HealthTop
-                health={health}
-                isAdmin={isAdmin}
-                tiles={tiles}
-                now={now}
-                providers={<ProvidersSection providers={data?.providers} providerUsage={providerUsage} currency={currency} />}
-              />
-
-              {/* S-201: one chart, two controls: which series (Squads |
-                  Agents) and which metric (Tokens | Cost). S-426: the
-                  window is the header's date range. */}
-              <section className="dashboard-section" aria-labelledby="dashboard-usage">
-                <div className="dashboard-section-head">
-                  <h2 id="dashboard-usage">Daily usage</h2>
-                  <span className="dashboard-section-sub">
-                    {rangeLabel} · {isAdmin ? `all ${seriesNoun}` : seriesNoun}
-                  </span>
-                  <div className="chart-toggles">
-                    <SourceToggle source={source} onChange={setSource} />
-                    <ModeToggle mode={mode} onChange={setMode} />
-                  </div>
-                </div>
-                <div className="card chart-card">
-                  <BarChart model={usageChart} formatValue={formatValue} />
-                </div>
-              </section>
-
-              {health ? <RecentErrors errors={health.recent_errors} showAuditLink={isAdmin} now={now} /> : null}
-            </>
-          )}
+    <div className="dashboard">
+      <div className="page-head">
+        <h1 className="page-title">Dashboard</h1>
+        {data ? (
+          <span className="page-head-sub">
+            {isAdmin ? "Platform-wide · you are a platform admin" : "Your squads and the ones shared with you"}
+          </span>
+        ) : null}
+        <div className="page-head-actions">
+          <DateRangePicker range={range} onChange={setRange} label="Date range" />
         </div>
-      </AppShell>
-    </AuthGate>
+      </div>
+      {error ? <div className="notice error">{error}</div> : null}
+      {usageError ? <div className="notice error">Usage series unavailable: {usageError}</div> : null}
+      {loading && !data ? (
+        <EmptyState title="Loading your dashboard…" hint="Checking services, squads, costs and providers." />
+      ) : (
+        <>
+          <MetricGrid
+            totals={totals}
+            isAdmin={isAdmin}
+            usage={usage}
+            currency={currency}
+            range={range}
+            platformBudget={budgets?.platform}
+            health={health}
+          />
+
+          <HealthTop
+            health={health}
+            isAdmin={isAdmin}
+            tiles={tiles}
+            now={now}
+            providers={<ProvidersSection providers={data?.providers} providerUsage={providerUsage} currency={currency} />}
+          />
+
+          {/* S-201: one chart, two controls: which series (Squads |
+              Agents) and which metric (Tokens | Cost). S-426: the
+              window is the header's date range. */}
+          <section className="dashboard-section" aria-labelledby="dashboard-usage">
+            <div className="dashboard-section-head">
+              <h2 id="dashboard-usage">Daily usage</h2>
+              <span className="dashboard-section-sub">
+                {rangeLabel} · {isAdmin ? `all ${seriesNoun}` : seriesNoun}
+              </span>
+              <div className="chart-toggles">
+                <SourceToggle source={source} onChange={setSource} />
+                <ModeToggle mode={mode} onChange={setMode} />
+              </div>
+            </div>
+            <div className="card chart-card">
+              <BarChart model={usageChart} formatValue={formatValue} />
+            </div>
+          </section>
+
+          {health ? <RecentErrors errors={health.recent_errors} showAuditLink={isAdmin} now={now} /> : null}
+        </>
+      )}
+    </div>
   );
 }
 

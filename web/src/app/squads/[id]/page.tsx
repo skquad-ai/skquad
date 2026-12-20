@@ -8,8 +8,6 @@ import { parseAuditPage } from "../../../lib/auditView";
 import { AgentFormModal } from "../../../components/AgentForm";
 import { AgentTilesGrid } from "../../../components/AgentTiles";
 import { Collapsible } from "../../../components/Collapsible";
-import { AuthGate } from "../../../components/AuthGate";
-import { AppShell } from "../../../components/AppShell";
 import { MetricTile } from "../../../components/MetricTile";
 import { StatusChip } from "../../../components/StatusChip";
 import { WakeLatencyPanel } from "../../../components/WakeLatencyPanel";
@@ -61,112 +59,110 @@ export default function SquadCockpitPage() {
   const stallSuffix = stalled.length > 0 ? ` · ${stalled.length} stalled` : "";
 
   return (
-    <AuthGate>
-      <AppShell>
-        {/* S-416: the squad header (name, tabs) comes from AppShell. */}
-        <div className="metric-grid">
-          <MetricTile
-            label="Agents"
-            value={agentItems.length}
-            sub={`${busyAgents.length} busy · ${agentItems.length - busyAgents.length - errorAgents.length} idle${agentErrSuffix}`}
-            attention={errorAgents.length > 0}
-          />
-          <MetricTile
-            label="Work in flight"
-            value={running.length}
-            sub={`${wip.open} open · ${wip.blocked} blocked${stallSuffix}`}
-            attention={stalled.length > 0}
-          />
-          <MetricTile
-            label="Squad spend"
-            value={metering.loading ? "…" : formatCost(metering.data)}
-            sub={metering.error ? "owner and platform admins only" : "lifetime"}
-          />
-          <MetricTile label="Tasks done" value={done.length} sub={`of ${tasks.length} total`} />
-        </div>
+    <>
+      {/* S-416: the squad header (name, tabs) comes from AppShell. */}
+      <div className="metric-grid">
+        <MetricTile
+          label="Agents"
+          value={agentItems.length}
+          sub={`${busyAgents.length} busy · ${agentItems.length - busyAgents.length - errorAgents.length} idle${agentErrSuffix}`}
+          attention={errorAgents.length > 0}
+        />
+        <MetricTile
+          label="Work in flight"
+          value={running.length}
+          sub={`${wip.open} open · ${wip.blocked} blocked${stallSuffix}`}
+          attention={stalled.length > 0}
+        />
+        <MetricTile
+          label="Squad spend"
+          value={metering.loading ? "…" : formatCost(metering.data)}
+          sub={metering.error ? "owner and platform admins only" : "lifetime"}
+        />
+        <MetricTile label="Tasks done" value={done.length} sub={`of ${tasks.length} total`} />
+      </div>
 
-        {/* S-170: the "Live runs" section was removed. It only ever
-            tracked board-task leases — chat turns never create task
-            executions, so it read "empty" while agents were visibly
-            talking, and the "Work in flight" tile above already carries
-            the running count. The Stalled section below stays because it
-            is actionable (expired leases need a human). */}
+      {/* S-170: the "Live runs" section was removed. It only ever
+          tracked board-task leases — chat turns never create task
+          executions, so it read "empty" while agents were visibly
+          talking, and the "Work in flight" tile above already carries
+          the running count. The Stalled section below stays because it
+          is actionable (expired leases need a human). */}
 
-        {/* S-211: the inline Configuration section was removed. The
-            mission now lives on the Settings tab's Squad Context section
-            (above the context editor) and is saved together with it in
-            one action. */}
+      {/* S-211: the inline Configuration section was removed. The
+          mission now lives on the Settings tab's Squad Context section
+          (above the context editor) and is saved together with it in
+          one action. */}
 
-        {stalled.length > 0 ? (
-          <section style={{ marginTop: "var(--space-5)" }}>
-            <h2 style={{ fontSize: "var(--text-lg)", margin: "0 0 var(--space-3)" }}>Stalled</h2>
-            <div className="entity-list">
-              {stalled.map((task) => (
-                <Link key={task.id} href={taskHref(task.id)} className="entity-row">
-                  <div className="entity-main">
-                    <span className="entity-title">{task.title}</span>
-                    <span className="entity-meta">
-                      last held by {agentName(task.assignee_agent_id)} · lease expired {formatRelativeTime(task.lease_expires_at)}
-                    </span>
-                  </div>
-                  <div className="entity-side">
-                    <StatusChip status="stalled" />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ) : null}
-
+      {stalled.length > 0 ? (
         <section style={{ marginTop: "var(--space-5)" }}>
-          <div className="section-head">
-            <h2>Agents</h2>
-            {/* S-211: "Manage agents" is gone — the Agents tab was folded
-                into Overview, so the create-agent affordance moved here. */}
-            {/* S-243: sized like the "+ New squad" button on the Squads
-                list page (btn btn-primary, no btn-sm). */}
-            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-              + New agent
-            </button>
+          <h2 style={{ fontSize: "var(--text-lg)", margin: "0 0 var(--space-3)" }}>Stalled</h2>
+          <div className="entity-list">
+            {stalled.map((task) => (
+              <Link key={task.id} href={taskHref(task.id)} className="entity-row">
+                <div className="entity-main">
+                  <span className="entity-title">{task.title}</span>
+                  <span className="entity-meta">
+                    last held by {agentName(task.assignee_agent_id)} · lease expired {formatRelativeTime(task.lease_expires_at)}
+                  </span>
+                </div>
+                <div className="entity-side">
+                  <StatusChip status="stalled" />
+                </div>
+              </Link>
+            ))}
           </div>
-          <AgentTilesGrid agents={agentItems} />
         </section>
+      ) : null}
 
-        {/* S-354: wake-latency SLO surface (owner/admin data; the panel
-            degrades to a quiet note for other members). */}
-        <WakeLatencyPanel squadId={squadId} agentName={agentName} />
+      <section style={{ marginTop: "var(--space-5)" }}>
+        <div className="section-head">
+          <h2>Agents</h2>
+          {/* S-211: "Manage agents" is gone — the Agents tab was folded
+              into Overview, so the create-agent affordance moved here. */}
+          {/* S-243: sized like the "+ New squad" button on the Squads
+              list page (btn btn-primary, no btn-sm). */}
+          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+            + New agent
+          </button>
+        </div>
+        <AgentTilesGrid agents={agentItems} />
+      </section>
 
-        <Collapsible id="squad-recent-activity" title="Recent activity">
-          <ActivityFeed
-            squadId={squadId}
-            entries={parseAuditPage(audit.data).entries}
-            emptyTitle="No recorded activity yet"
-            emptyHint="Actions on tasks, agents and grants show up here as they happen."
-            max={15}
-            nameFor={(entry: AuditEntry) => rosterName(entry, agentItems)}
-          />
-        </Collapsible>
+      {/* S-354: wake-latency SLO surface (owner/admin data; the panel
+          degrades to a quiet note for other members). */}
+      <WakeLatencyPanel squadId={squadId} agentName={agentName} />
 
-        {/* S-304: the Danger zone moved from the Overview tab to the
-            Settings tab, where destructive squad actions live. */}
+      <Collapsible id="squad-recent-activity" title="Recent activity">
+        <ActivityFeed
+          squadId={squadId}
+          entries={parseAuditPage(audit.data).entries}
+          emptyTitle="No recorded activity yet"
+          emptyHint="Actions on tasks, agents and grants show up here as they happen."
+          max={15}
+          nameFor={(entry: AuditEntry) => rosterName(entry, agentItems)}
+        />
+      </Collapsible>
 
-        {creating ? (
-          <AgentFormModal
-            title="New agent"
-            submitLabel="Create agent"
-            models={myModels.data ?? []}
-            modelsLoading={myModels.loading}
-            flavors={parseAgentFlavors(flavors.data)}
-            onClose={() => setCreating(false)}
-            onSubmit={async (values) => {
-              await apiPost<Agent>(`/squads/${squadId}/agents`, token, values);
-              setCreating(false);
-              agents.refresh();
-            }}
-          />
-        ) : null}
-      </AppShell>
-    </AuthGate>
+      {/* S-304: the Danger zone moved from the Overview tab to the
+          Settings tab, where destructive squad actions live. */}
+
+      {creating ? (
+        <AgentFormModal
+          title="New agent"
+          submitLabel="Create agent"
+          models={myModels.data ?? []}
+          modelsLoading={myModels.loading}
+          flavors={parseAgentFlavors(flavors.data)}
+          onClose={() => setCreating(false)}
+          onSubmit={async (values) => {
+            await apiPost<Agent>(`/squads/${squadId}/agents`, token, values);
+            setCreating(false);
+            agents.refresh();
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 

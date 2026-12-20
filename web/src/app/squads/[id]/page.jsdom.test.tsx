@@ -33,14 +33,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: env.push }),
 }));
 
-vi.mock("../../../components/AuthGate", () => ({
-  AuthGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
-vi.mock("../../../components/AppShell", () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
 // The create-agent dialog is exercised by its own suite; here we only need
 // its submit callback wiring.
 vi.mock("../../../components/AgentForm", () => ({

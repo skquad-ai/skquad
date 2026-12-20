@@ -12,8 +12,6 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AuthGate } from "../../components/AuthGate";
-import { AppShell } from "../../components/AppShell";
 import { EmptyState } from "../../components/EmptyState";
 import { IconSearch, IconSquadTeam } from "../../components/icons";
 import { Modal, ModalForm } from "../../components/Modal";
@@ -68,101 +66,99 @@ export default function SquadsPage() {
   const caption = costCaption(usage.data?.mtd_start);
 
   return (
-    <AuthGate>
-      <AppShell>
-        <div className="section-head">
-          <h1 className="page-title" style={{ margin: 0 }}>
-            Squads <span className="page-count">{squads.data ? items.length : ""}</span>
-          </h1>
-          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-            + New squad
-          </button>
-        </div>
-        {squads.error ? <div className="notice error">{squads.error}</div> : null}
-        {items.length > 0 ? (
-          <div className="directory-toolbar">
-            <label className="directory-search">
-              <span className="sr-only">Search squads</span>
-              <IconSearch />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name, mission or owner"
-              />
-            </label>
-            <fieldset className="segmented" aria-label="Status">
-              {STATUSES.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={status === s.id ? "segmented-btn active" : "segmented-btn"}
-                  aria-pressed={status === s.id}
-                  onClick={() => setStatus(s.id)}
-                >
-                  {s.label} <span className="mono">{directory.counts[s.id]}</span>
-                </button>
-              ))}
-            </fieldset>
-            <label>
-              <span className="sr-only">Owner</span>
-              <Select
-                value={ownerId}
-                onChange={setOwnerId}
-                options={[{ value: "", label: "All owners" }, ...directory.owners.map((o) => ({ value: o.id, label: o.name }))]}
-              />
-            </label>
-            {filtered ? (
-              <button type="button" className="btn btn-sm" onClick={clearFilter}>
-                Clear filter
+    <>
+      <div className="section-head">
+        <h1 className="page-title" style={{ margin: 0 }}>
+          Squads <span className="page-count">{squads.data ? items.length : ""}</span>
+        </h1>
+        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+          + New squad
+        </button>
+      </div>
+      {squads.error ? <div className="notice error">{squads.error}</div> : null}
+      {items.length > 0 ? (
+        <div className="directory-toolbar">
+          <label className="directory-search">
+            <span className="sr-only">Search squads</span>
+            <IconSearch />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name, mission or owner"
+            />
+          </label>
+          <fieldset className="segmented" aria-label="Status">
+            {STATUSES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={status === s.id ? "segmented-btn active" : "segmented-btn"}
+                aria-pressed={status === s.id}
+                onClick={() => setStatus(s.id)}
+              >
+                {s.label} <span className="mono">{directory.counts[s.id]}</span>
               </button>
-            ) : null}
-          </div>
-        ) : null}
-        {items.length > 0 && directory.squads.length === 0 ? (
-          <EmptyState title="No squads match" hint="Try another search, status or owner." />
-        ) : null}
-        {!squads.loading && items.length === 0 ? (
-          <EmptyState
-            title="No squads yet"
-            hint="A squad owns agents and a board, kept apart from other squads. Create one to get started."
-            action={
-              <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-                + Create your first squad
-              </button>
-            }
-          />
-        ) : (
-          <div className="squad-card-grid">
-            {directory.squads.map((squad) => (
-              <SquadCard
-                key={squad.id}
-                squad={squad}
-                dash={dashSquads.get(squad.id)}
-                ownerName={ownerNameFor(squad, dashSquads.get(squad.id), user?.id)}
-                myInitials={initialsFor(user?.name, user?.email)}
-                costLabel={
-                  usage.data
-                    ? formatMoneyCents(monthToDateCost(squadSeries.get(squad.id), usage.data.mtd_start), currency)
-                    : undefined
-                }
-                costCaption={caption}
-              />
             ))}
-          </div>
-        )}
-        {creating ? (
-          <SquadCreateModal
-            onClose={() => setCreating(false)}
-            onCreated={() => {
-              setCreating(false);
-              squads.refresh();
-            }}
-            token={token}
-          />
-        ) : null}
-      </AppShell>
-    </AuthGate>
+          </fieldset>
+          <label>
+            <span className="sr-only">Owner</span>
+            <Select
+              value={ownerId}
+              onChange={setOwnerId}
+              options={[{ value: "", label: "All owners" }, ...directory.owners.map((o) => ({ value: o.id, label: o.name }))]}
+            />
+          </label>
+          {filtered ? (
+            <button type="button" className="btn btn-sm" onClick={clearFilter}>
+              Clear filter
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {items.length > 0 && directory.squads.length === 0 ? (
+        <EmptyState title="No squads match" hint="Try another search, status or owner." />
+      ) : null}
+      {!squads.loading && items.length === 0 ? (
+        <EmptyState
+          title="No squads yet"
+          hint="A squad owns agents and a board, kept apart from other squads. Create one to get started."
+          action={
+            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+              + Create your first squad
+            </button>
+          }
+        />
+      ) : (
+        <div className="squad-card-grid">
+          {directory.squads.map((squad) => (
+            <SquadCard
+              key={squad.id}
+              squad={squad}
+              dash={dashSquads.get(squad.id)}
+              ownerName={ownerNameFor(squad, dashSquads.get(squad.id), user?.id)}
+              myInitials={initialsFor(user?.name, user?.email)}
+              costLabel={
+                usage.data
+                  ? formatMoneyCents(monthToDateCost(squadSeries.get(squad.id), usage.data.mtd_start), currency)
+                  : undefined
+              }
+              costCaption={caption}
+            />
+          ))}
+        </div>
+      )}
+      {creating ? (
+        <SquadCreateModal
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false);
+            squads.refresh();
+          }}
+          token={token}
+        />
+      ) : null}
+    </>
   );
 }
 

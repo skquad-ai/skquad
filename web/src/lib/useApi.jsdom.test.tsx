@@ -178,6 +178,23 @@ describe("useApi", () => {
     expect(result.current.data).toBeNull();
   });
 
+  it("re-reads the same path when revalidateKey changes, keeping the data meanwhile (S-492)", async () => {
+    let release: (v: string) => void = () => {};
+    mockedGet.mockResolvedValueOnce("old").mockImplementationOnce(() => new Promise((r) => (release = r)));
+    const { result, rerender } = renderHook(({ k }) => useApi<string>("/revalidated", 0, { revalidateKey: k }), {
+      initialProps: { k: "/squads/1" },
+    });
+    await waitFor(() => expect(result.current.data).toBe("old"));
+    rerender({ k: "/squads/1" });
+    expect(mockedGet).toHaveBeenCalledTimes(1);
+
+    rerender({ k: "/squads/1/board" });
+    await waitFor(() => expect(mockedGet).toHaveBeenCalledTimes(2));
+    expect(result.current).toMatchObject({ data: "old", loading: false });
+    await act(async () => release("renamed"));
+    expect(result.current.data).toBe("renamed");
+  });
+
   describe("cache (S-427)", () => {
     it("shows a path's last answer at once on the next mount, then refreshes it", async () => {
       mockedGet.mockResolvedValueOnce("first");

@@ -28,8 +28,6 @@
 // calls bar.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AuthGate } from "../../components/AuthGate";
-import { AppShell } from "../../components/AppShell";
 import { BarChart } from "../../components/BarChart";
 import { SegmentedToggle } from "../../components/ChartToggles";
 import { DateRangePicker, rangeIsValid, type DateRange } from "../../components/DateRangePicker";
@@ -331,29 +329,25 @@ export default function CostsPage() {
   }
 
   return (
-    <AuthGate>
-      <AppShell>
-        <div className="dashboard costs-page">
-          <div className="costs-head">
-            <div className="page-head">
-              <h1 className="page-title">Cost management</h1>
-              {activeTab === "cost" ? (
-                <div className="page-head-actions">
-                  <DateRangePicker range={range} onChange={setRange} label="Cost range" />
-                </div>
-              ) : null}
+    <div className="dashboard costs-page">
+      <div className="costs-head">
+        <div className="page-head">
+          <h1 className="page-title">Cost management</h1>
+          {activeTab === "cost" ? (
+            <div className="page-head-actions">
+              <DateRangePicker range={range} onChange={setRange} label="Cost range" />
             </div>
-            <div className="tabs">
-              <TabButton active={activeTab === "cost"} label="Cost" onClick={() => setTab("cost")} />
-              {isAdmin ? (
-                <TabButton active={activeTab === "budget"} label="Budget" onClick={() => setTab("budget")} />
-              ) : null}
-            </div>
-          </div>
-          {error ? <div className="notice error">{error}</div> : null}
-          {renderTabContent()}
+          ) : null}
         </div>
-      </AppShell>
-    </AuthGate>
+        <div className="tabs">
+          <TabButton active={activeTab === "cost"} label="Cost" onClick={() => setTab("cost")} />
+          {isAdmin ? (
+            <TabButton active={activeTab === "budget"} label="Budget" onClick={() => setTab("budget")} />
+          ) : null}
+        </div>
+      </div>
+      {error ? <div className="notice error">{error}</div> : null}
+      {renderTabContent()}
+    </div>
   );
 }

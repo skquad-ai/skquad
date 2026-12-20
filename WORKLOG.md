@@ -4593,3 +4593,16 @@ D
   - agent page: an agent reply no longer shows "pending". It is saved pending and the agent marks it delivered a moment later; with streaming on, the page fetched it at once and then only every 30 s, so the label stayed. Only expired/dead/held are labelled now.
   - tests updated for the wording; new jsdom test for the reply status labels.
 - command/test run: vitest 168 files, 2425 tests, 91.11% branches; tsc clean; globals.css braces balanced; internal-names and docs-freshness gates pass.
+
+## 2026-12-20 21:30 ACDT — S-492 web: keep the app shell in place across page navigation
+
+- Objective: every page wrapped itself in AuthGate and AppShell, so each navigation unmounted the sidebar, top bar and session check and the frame flashed. This takes only the navigation part of external PR #566 (Ethan0007), without its menu redesign, agent setup, dashboard or local-admin changes.
+- Files changed:
+  - web/src/app/layout.tsx mounts AuthGate and AppShell once; 21 pages and 16 page tests drop the wrappers and the now-unused mocks;
+  - web/src/app/loading.tsx, components/Loading.tsx (+test) and public/skquad-loading.svg (brand orange #fb3a14): the route loading screen and the session check use the animated mark; the CSS is in globals.css beside the S-473 loaders, not a CSS module;
+  - lib/useApi.ts gains `revalidateKey`; AppShell passes the route so the breadcrumb reads re-run on navigation as before, and agent and task crumbs reset on a path change;
+  - next.config.ts redirects `/` to `/dashboard`. A redirect from app/page.tsx runs inside the sign-in gate, so a signed-out visitor stayed on `/` (the same issue is in #566);
+  - app/layout.test.ts fails if any page mounts AuthGate or AppShell again; docs/web-app-ux.md §2.
+- Commands: `npx tsc --noEmit`; `TZ=UTC npx vitest run`; `npx next build`; a headless Chromium run against `next dev` with a stub API.
+- Result: tsc clean; 170 files and 2,431 tests pass; the build passes. In the browser the sidebar stays the same DOM node across Squads, Agents, Cost management, Settings and Dashboard, with no removals. `/` returns 307 to /dashboard. /squads/{id}/prompt still redirects. The squad crumb resolves. No page errors.
+- Next: PR, review by Sherlock.

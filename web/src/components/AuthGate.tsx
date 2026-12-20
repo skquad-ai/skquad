@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../lib/auth";
+import { Loading } from "./Loading";
 
 // Gate every page on an authenticated principal.
 //
@@ -17,7 +18,7 @@ export function AuthGate({ children }: { readonly children: ReactNode }) {
   if (loading) {
     return (
       <div className="auth-gate">
-        <div className="notice">Checking session…</div>
+        <Loading block>Checking session…</Loading>
       </div>
     );
   }

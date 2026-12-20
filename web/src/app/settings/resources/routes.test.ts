@@ -27,7 +27,8 @@ const mcpDetailSource = readFileSync(
 describe("Resources page (S-401: one page)", () => {
   it("renders every type as a section from the shared catalog", () => {
     expect(indexSource).toContain("RESOURCE_SECTIONS");
-    expect(indexSource).toContain("<AppShell>");
+    // The shell comes from the root layout (see app/layout.test.ts).
+    expect(indexSource).not.toContain("<AppShell");
   });
 });
 

@@ -28,7 +28,11 @@ follow.
 
 ## 2. Navigation
 
-The app has a menu on the left and a slim breadcrumb bar on top.
+The app has a menu on the left and a slim breadcrumb bar on top. Both,
+and the sign-in check, belong to the app's root layout, so they stay in
+place while pages change: only the content area is replaced, and while
+the next page loads it shows the animated skquad mark (still under
+reduced motion). `/` opens the dashboard.
 
 | Menu item | Route | What it holds |
 | --- | --- | --- |

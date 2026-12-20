@@ -9500,6 +9500,39 @@ a.agent-pill:hover {
   font-size: var(--text-sm);
 }
 
+/* S-492: the animated skquad mark (components/Loading.tsx), for the
+   route loading screen and the session check. The SVG holds the
+   animation and stands still under prefers-reduced-motion. */
+.loading-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.loading-mark {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  background: url("/skquad-loading.svg") center / contain no-repeat;
+}
+.loading-block .loading-mark {
+  width: var(--space-7);
+  height: var(--space-7);
+  margin-bottom: var(--space-2);
+}
+/* Legible on a solid primary button. */
+.btn-primary .loading-mark {
+  filter: brightness(0) invert(1);
+}
+@media (forced-colors: active) {
+  .loading-mark {
+    background: CanvasText;
+    mask: url("/skquad-loading.svg") center / contain no-repeat;
+    forced-color-adjust: none;
+  }
+}
+
 /* S-472: the model dialog's thinking-levels editor. A column like any
    .field: one row per level (default radio, label, Remove), then the
    add row, then the hint. Radios keep their native size; the .field

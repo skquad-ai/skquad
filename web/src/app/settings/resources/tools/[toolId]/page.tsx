@@ -18,8 +18,6 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
-import { AppShell } from "../../../../../components/AppShell";
-import { AuthGate } from "../../../../../components/AuthGate";
 import { BuiltinToolConfig } from "../../../../../components/BuiltinToolConfig";
 import { DeleteResourceButton } from "../../../../../components/DeleteResourceButton";
 import { EmptyState } from "../../../../../components/EmptyState";
@@ -36,16 +34,10 @@ export default function ToolConfigPage() {
   const { user } = useAuth();
   const isAdmin = isPlatformAdmin(user?.role);
 
-  return (
-    <AuthGate>
-      <AppShell>
-        {isBuiltinToolName(toolId) ? (
-          <BuiltinToolRoute name={toolId} isAdmin={isAdmin} />
-        ) : (
-          <RegistryToolRoute id={toolId} isAdmin={isAdmin} />
-        )}
-      </AppShell>
-    </AuthGate>
+  return isBuiltinToolName(toolId) ? (
+    <BuiltinToolRoute name={toolId} isAdmin={isAdmin} />
+  ) : (
+    <RegistryToolRoute id={toolId} isAdmin={isAdmin} />
   );
 }
 

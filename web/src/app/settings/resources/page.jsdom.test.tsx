@@ -25,12 +25,6 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
-vi.mock("../../../components/AuthGate", () => ({
-  AuthGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-vi.mock("../../../components/AppShell", () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
 vi.mock("../../../components/DeleteResourceButton", () => ({
   DeleteResourceButton: ({ path }: { path: string }) => <button type="button" data-path={path}>Delete</button>,
 }));

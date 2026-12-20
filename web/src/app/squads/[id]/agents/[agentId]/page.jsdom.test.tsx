@@ -102,12 +102,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: env.push }),
 }));
 
-vi.mock("../../../../../components/AuthGate", () => ({
-  AuthGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-vi.mock("../../../../../components/AppShell", () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
 vi.mock("../../../../../components/ActivityFeed", () => ({
   ActivityFeed: ({ entries }: { entries: unknown[] }) => (
     <div data-testid="activity-feed">{`feed:${entries.length}`}</div>

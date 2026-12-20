@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import { AgentFormModal } from "../../../../components/AgentForm";
-import { AuthGate } from "../../../../components/AuthGate";
-import { AppShell } from "../../../../components/AppShell";
 import { EmptyState } from "../../../../components/EmptyState";
 import { EntityRow } from "../../../../components/EntityRow";
 import { StatusChip } from "../../../../components/StatusChip";
@@ -39,62 +37,60 @@ export default function SquadAgentsPage() {
   const items = agents.data || [];
 
   return (
-    <AuthGate>
-      <AppShell>
-        <div className="section-head">
-          <h1 className="page-title" style={{ margin: 0 }}>
-            Agents
-          </h1>
-          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-            + New agent
-          </button>
+    <>
+      <div className="section-head">
+        <h1 className="page-title" style={{ margin: 0 }}>
+          Agents
+        </h1>
+        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+          + New agent
+        </button>
+      </div>
+      {agents.error ? <div className="notice error">{agents.error}</div> : null}
+      {!agents.loading && items.length === 0 ? (
+        <EmptyState
+          title="No agents in this squad"
+          hint="Agents pick up assigned tasks, scale to zero when idle, and can be talked to directly."
+          action={
+            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+              + Add your first agent
+            </button>
+          }
+        />
+      ) : (
+        <div className="entity-list">
+          {items.map((agent) => (
+            <EntityRow
+              key={agent.id}
+              href={`/squads/${squadId}/agents/${agent.id}`}
+              title={agent.name}
+              meta={`${agent.role ?? "no role"} · ${boundModelName(myModels.data, agent.ai_model_id)}`}
+              side={
+                <span className="agent-row-status">
+                  <RuntimePresence agent={agent} />
+                  <StatusChip status={agentStatus(agent)} />
+                </span>
+              }
+              trailing={<BrowserStateChip browser={agent.browser} prefix="Browser" />}
+            />
+          ))}
         </div>
-        {agents.error ? <div className="notice error">{agents.error}</div> : null}
-        {!agents.loading && items.length === 0 ? (
-          <EmptyState
-            title="No agents in this squad"
-            hint="Agents pick up assigned tasks, scale to zero when idle, and can be talked to directly."
-            action={
-              <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-                + Add your first agent
-              </button>
-            }
-          />
-        ) : (
-          <div className="entity-list">
-            {items.map((agent) => (
-              <EntityRow
-                key={agent.id}
-                href={`/squads/${squadId}/agents/${agent.id}`}
-                title={agent.name}
-                meta={`${agent.role ?? "no role"} · ${boundModelName(myModels.data, agent.ai_model_id)}`}
-                side={
-                  <span className="agent-row-status">
-                    <RuntimePresence agent={agent} />
-                    <StatusChip status={agentStatus(agent)} />
-                  </span>
-                }
-                trailing={<BrowserStateChip browser={agent.browser} prefix="Browser" />}
-              />
-            ))}
-          </div>
-        )}
-        {creating ? (
-          <AgentFormModal
-            title="New agent"
-            submitLabel="Create agent"
-            models={myModels.data ?? []}
-            modelsLoading={myModels.loading}
-            flavors={parseAgentFlavors(flavors.data)}
-            onClose={() => setCreating(false)}
-            onSubmit={async (values) => {
-              await apiPost<Agent>(`/squads/${squadId}/agents`, token, values);
-              setCreating(false);
-              agents.refresh();
-            }}
-          />
-        ) : null}
-      </AppShell>
-    </AuthGate>
+      )}
+      {creating ? (
+        <AgentFormModal
+          title="New agent"
+          submitLabel="Create agent"
+          models={myModels.data ?? []}
+          modelsLoading={myModels.loading}
+          flavors={parseAgentFlavors(flavors.data)}
+          onClose={() => setCreating(false)}
+          onSubmit={async (values) => {
+            await apiPost<Agent>(`/squads/${squadId}/agents`, token, values);
+            setCreating(false);
+            agents.refresh();
+          }}
+        />
+      ) : null}
+    </>
   );
 }

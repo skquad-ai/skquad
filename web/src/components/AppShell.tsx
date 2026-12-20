@@ -166,11 +166,17 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
   const squadContextId = squadIdFromPath(pathname);
   // Squad names for the breadcrumbs. S-166: platform admins see all squads.
   const isAdmin = user?.role === "platform_admin";
-  const squads = useApi<Squad[]>(isAdmin ? "/squads?all=true" : "/squads");
+  // The shell stays mounted across navigation (app/layout.tsx), so these
+  // reads re-run on each route change (a squad renamed elsewhere shows its
+  // new name), and an agent or task crumb never shows the previous one's
+  // name while the next one loads.
+  const squads = useApi<Squad[]>(isAdmin ? "/squads?all=true" : "/squads", 0, { revalidateKey: pathname });
   // Agent-name hint for breadcrumbs on agent pages.
   const agentId = agentIdFromPath(pathname);
   const squadAgents = useApi<Agent[]>(
     squadContextId && agentId ? `/squads/${squadContextId}/agents` : "",
+    0,
+    { resetOnPathChange: true, revalidateKey: pathname },
   );
   // S-127 breadcrumb hints: resolve dynamic [id]/[agentId] segments to
   // human names from data AppShell already loads; task pages fall back to
@@ -181,7 +187,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
   // S-184: on task detail routes, load the task so the crumb can show the
   // short "T-<n>" ref instead of the old 404-ing "Tasks" segment.
   const crumbTaskId = taskIdFromPath(pathname);
-  const crumbTask = useApi<Task>(crumbTaskId ? `/tasks/${crumbTaskId}` : "");
+  const crumbTask = useApi<Task>(crumbTaskId ? `/tasks/${crumbTaskId}` : "", 0, { resetOnPathChange: true });
   const taskHint = formatTaskRef(crumbTask.data);
   const breadcrumbs = breadcrumbsForPath(pathname, {
     squadName: squadHint,

@@ -25,14 +25,6 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-vi.mock("../../components/AuthGate", () => ({
-  AuthGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
-vi.mock("../../components/AppShell", () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
 vi.mock("../../components/BarChart", () => ({
   BarChart: ({ model, formatValue }: { model: unknown; formatValue: (n: number) => string }) => (
     <div

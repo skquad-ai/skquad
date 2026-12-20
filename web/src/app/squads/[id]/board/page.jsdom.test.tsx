@@ -30,13 +30,6 @@ vi.mock("../../../../lib/auth", () => ({
   useAuth: () => ({ token: "tok", mode: "token", user: null, authed: true }),
 }));
 
-vi.mock("../../../../components/AuthGate", () => ({
-  AuthGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-vi.mock("../../../../components/AppShell", () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
 vi.mock("../../../../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../lib/api")>();
   return {

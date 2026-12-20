@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AuthGate } from "../../components/AuthGate";
-import { AppShell } from "../../components/AppShell";
 import { SettingsTabs, settingsTabFromQuery, type SettingsTab } from "../../components/SettingsTabs";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
@@ -167,21 +165,19 @@ export default function SettingsPage() {
   const activeTab: Tab = resolveSettingsTab(tab, isAdmin);
 
   return (
-    <AuthGate>
-      <AppShell>
-        <h1 className="page-title">Settings</h1>
-        <SettingsTabs activeTab={activeTab} isAdmin={isAdmin} onSelect={selectTab} />
+    <>
+      <h1 className="page-title">Settings</h1>
+      <SettingsTabs activeTab={activeTab} isAdmin={isAdmin} onSelect={selectTab} />
 
-        {!isAdmin ? (
-          <div className="notice" style={{ marginBottom: "var(--space-4)" }}>
-            You are signed in as <strong>{user?.role ?? "user"}</strong>. Registering or changing providers and
-            resources requires the <strong>platform_admin</strong> role.
-          </div>
-        ) : null}
+      {!isAdmin ? (
+        <div className="notice" style={{ marginBottom: "var(--space-4)" }}>
+          You are signed in as <strong>{user?.role ?? "user"}</strong>. Registering or changing providers and
+          resources requires the <strong>platform_admin</strong> role.
+        </div>
+      ) : null}
 
-        {renderTabContent(activeTab, isAdmin)}
-      </AppShell>
-    </AuthGate>
+      {renderTabContent(activeTab, isAdmin)}
+    </>
   );
 }
 

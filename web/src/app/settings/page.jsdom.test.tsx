@@ -27,14 +27,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: env.push }),
 }));
 
-vi.mock("../../components/AuthGate", () => ({
-  AuthGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
-vi.mock("../../components/AppShell", () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
 // Heavy admin panels have their own suites — stub them so this file only
 // exercises the settings page's own dispatch and inline logic.
 vi.mock("../../components/PromptSettingsTab", () => ({

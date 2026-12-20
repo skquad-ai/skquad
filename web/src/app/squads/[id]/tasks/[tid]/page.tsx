@@ -5,10 +5,8 @@ import Link from "next/link";
 import { useRef, useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ActivityFeed } from "../../../../../components/ActivityFeed";
-import { AuthGate } from "../../../../../components/AuthGate";
 import { ConfirmDialog } from "../../../../../components/ConfirmDialog";
 import { Modal, ModalForm } from "../../../../../components/Modal";
-import { AppShell } from "../../../../../components/AppShell";
 import { AttachmentThumbs } from "../../../../../components/AttachmentThumbs";
 import { Collapsible } from "../../../../../components/Collapsible";
 import { EmptyState } from "../../../../../components/EmptyState";
@@ -133,126 +131,116 @@ export default function TaskDetailPage() {
 
   if (task.error) {
     return (
-      <AuthGate>
-        <AppShell>
-          <EmptyState title="Task not found" hint={task.error} />
-        </AppShell>
-      </AuthGate>
+      <EmptyState title="Task not found" hint={task.error} />
     );
   }
 
   if (!current) {
     return (
-      <AuthGate>
-        <AppShell>
-          <EmptyState title="Loading task…" hint="Fetching task, thread and history." />
-        </AppShell>
-      </AuthGate>
+      <EmptyState title="Loading task…" hint="Fetching task, thread and history." />
     );
   }
 
   return (
-    <AuthGate>
-      <AppShell>
-        <TaskHeader
-          task={current}
-          squadId={squadId}
-          assignee={assignee}
-          onEdit={() => setEditing(true)}
-          onDelete={() => setDeleting(true)}
-        />
-        {current.description ? (
-          <p style={{ whiteSpace: "pre-wrap", marginTop: "var(--space-3)" }}>{current.description}</p>
-        ) : null}
+    <>
+      <TaskHeader
+        task={current}
+        squadId={squadId}
+        assignee={assignee}
+        onEdit={() => setEditing(true)}
+        onDelete={() => setDeleting(true)}
+      />
+      {current.description ? (
+        <p style={{ whiteSpace: "pre-wrap", marginTop: "var(--space-3)" }}>{current.description}</p>
+      ) : null}
 
-        {resultInfo ? (
-          <section className={`result-panel ${resultInfo.tone}`} aria-label="Task result">
-            <div className="result-head">
-              <span className={`chip ${resultInfo.tone === "blocked" ? "chip-blocked" : "chip-done"}`}>
-                {resultInfo.label}
-              </span>
-              {resultInfo.at ? <span className="muted">{formatRelativeTime(resultInfo.at)}</span> : null}
-            </div>
-            <p className="result-text">{resultInfo.text}</p>
-          </section>
-        ) : null}
-
-        {actionError ? <div className="notice error">{actionError}</div> : null}
-
-        {/* S-278: task dependencies — declare "depends on", see what's waiting. */}
-        <DependenciesSection squadId={squadId} taskId={taskId} onChanged={() => task.refresh()} />
-
-        <section style={{ marginTop: "var(--space-4)" }}>
-          <h2 style={{ fontSize: "var(--text-lg)", margin: "0 0 var(--space-2)" }}>Actions</h2>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)", alignItems: "center" }}>
-            {MOVE_TARGETS.filter((t) => t.status !== current.status).map((t) => (
-              <button key={t.status} type="button" className="btn" disabled={busy} onClick={() => void move(t.status)}>
-                Move to {t.label}
-              </button>
-            ))}
-            <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-              <span className="muted">Reassign:</span>
-              <Select
-                value={current.assignee_agent_id ?? ""}
-                placeholder="select agent…"
-                disabled={busy}
-                onChange={(v) => void reassign(v)}
-                options={(agents.data || []).map((agent) => ({ value: agent.id, label: agent.name }))}
-              />
-            </label>
+      {resultInfo ? (
+        <section className={`result-panel ${resultInfo.tone}`} aria-label="Task result">
+          <div className="result-head">
+            <span className={`chip ${resultInfo.tone === "blocked" ? "chip-blocked" : "chip-done"}`}>
+              {resultInfo.label}
+            </span>
+            {resultInfo.at ? <span className="muted">{formatRelativeTime(resultInfo.at)}</span> : null}
           </div>
+          <p className="result-text">{resultInfo.text}</p>
         </section>
+      ) : null}
 
-        <TaskThreadSection
-          current={current}
-          messages={messages}
-          attachBusy={attachBusy}
-          attachInputRef={attachInputRef}
-          onAttach={(file) => void attachImage(file)}
-        />
+      {actionError ? <div className="notice error">{actionError}</div> : null}
 
-        {/* S-417 (ADR-0024 D7): tool calls the agent reported, with a gap badge. */}
-        <ToolEventsSection squadId={squadId} taskId={taskId} />
+      {/* S-278: task dependencies — declare "depends on", see what's waiting. */}
+      <DependenciesSection squadId={squadId} taskId={taskId} onChanged={() => task.refresh()} />
 
-        {/* S-235: status timeline is collapsible (expanded by default;
-            session-persisted via the shared Collapsible pattern). */}
-        <Collapsible id={`task-timeline-${taskId}`} initialOpen title="Status timeline">
-          <ActivityFeed
-            squadId={squadId}
-            entries={timeline}
-            nameFor={(entry) => timelineActorLabel(entry)}
-            emptyTitle="No recorded changes yet"
-            emptyHint="Status moves, assignments and messages on this task appear here."
-          />
-        </Collapsible>
-
-        {editing ? (
-          <Modal title="Edit task" onClose={() => setEditing(false)}>
-            <TaskEditForm
-              task={current}
-              token={token}
-              onCancel={() => setEditing(false)}
-              onSaved={() => {
-                setEditing(false);
-                task.refresh();
-              }}
+      <section style={{ marginTop: "var(--space-4)" }}>
+        <h2 style={{ fontSize: "var(--text-lg)", margin: "0 0 var(--space-2)" }}>Actions</h2>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)", alignItems: "center" }}>
+          {MOVE_TARGETS.filter((t) => t.status !== current.status).map((t) => (
+            <button key={t.status} type="button" className="btn" disabled={busy} onClick={() => void move(t.status)}>
+              Move to {t.label}
+            </button>
+          ))}
+          <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <span className="muted">Reassign:</span>
+            <Select
+              value={current.assignee_agent_id ?? ""}
+              placeholder="select agent…"
+              disabled={busy}
+              onChange={(v) => void reassign(v)}
+              options={(agents.data || []).map((agent) => ({ value: agent.id, label: agent.name }))}
             />
-          </Modal>
-        ) : null}
+          </label>
+        </div>
+      </section>
 
-        {deleting ? (
-          <ConfirmDialog
-            title="Delete this task?"
-            body={`“${current.title}” and its full message history will be removed. This cannot be undone.`}
-            onConfirm={async () => {
-              await apiDelete(`/tasks/${taskId}`, token);
-              router.push(`/squads/${squadId}/board`);
+      <TaskThreadSection
+        current={current}
+        messages={messages}
+        attachBusy={attachBusy}
+        attachInputRef={attachInputRef}
+        onAttach={(file) => void attachImage(file)}
+      />
+
+      {/* S-417 (ADR-0024 D7): tool calls the agent reported, with a gap badge. */}
+      <ToolEventsSection squadId={squadId} taskId={taskId} />
+
+      {/* S-235: status timeline is collapsible (expanded by default;
+          session-persisted via the shared Collapsible pattern). */}
+      <Collapsible id={`task-timeline-${taskId}`} initialOpen title="Status timeline">
+        <ActivityFeed
+          squadId={squadId}
+          entries={timeline}
+          nameFor={(entry) => timelineActorLabel(entry)}
+          emptyTitle="No recorded changes yet"
+          emptyHint="Status moves, assignments and messages on this task appear here."
+        />
+      </Collapsible>
+
+      {editing ? (
+        <Modal title="Edit task" onClose={() => setEditing(false)}>
+          <TaskEditForm
+            task={current}
+            token={token}
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              setEditing(false);
+              task.refresh();
             }}
-            onClose={() => setDeleting(false)}
           />
-        ) : null}
-      </AppShell>
-    </AuthGate>
+        </Modal>
+      ) : null}
+
+      {deleting ? (
+        <ConfirmDialog
+          title="Delete this task?"
+          body={`“${current.title}” and its full message history will be removed. This cannot be undone.`}
+          onConfirm={async () => {
+            await apiDelete(`/tasks/${taskId}`, token);
+            router.push(`/squads/${squadId}/board`);
+          }}
+          onClose={() => setDeleting(false)}
+        />
+      ) : null}
+    </>
   );
 }
 

@@ -23,7 +23,15 @@ import { useAuth } from "./auth";
 //   - Before the session is known the hook reports loading, not an error.
 //     It used to report "not authenticated", which pages showed as an
 //     error banner for the moment between sign-in and the first answer.
-export type UseApiOptions = { readonly resetOnPathChange?: boolean };
+//
+// revalidateKey: a value whose change triggers a fresh read of the same
+// path, keeping the data on screen meanwhile. The persistent app shell
+// passes the route, so it re-reads on navigation as it did when every
+// page mounted its own shell.
+export type UseApiOptions = {
+  readonly resetOnPathChange?: boolean;
+  readonly revalidateKey?: string;
+};
 
 type TaggedState<T> = ApiState<T> & { path: string; errorStatus: number };
 
@@ -105,7 +113,7 @@ export function useApi<T>(
       if (document.visibilityState === "visible") load(false);
     }, pollMs);
     return () => window.clearInterval(timer);
-  }, [load, pollMs, tick]);
+  }, [load, pollMs, tick, options.revalidateKey]);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 

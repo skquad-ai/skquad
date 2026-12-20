@@ -1,12 +1,7 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-
+// next.config.ts redirects "/" to the dashboard before this renders. This
+// page only backs that up.
 export default function Home() {
-  const router = useRouter();
-  useEffect(() => {
-    router.replace("/dashboard");
-  }, [router]);
-  return null;
+  redirect("/dashboard");
 }

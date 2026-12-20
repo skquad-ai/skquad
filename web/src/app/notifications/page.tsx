@@ -12,8 +12,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AuthGate } from "../../components/AuthGate";
-import { AppShell } from "../../components/AppShell";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { DEFAULT_PAGE_SIZE, Pager, pageCount } from "../../components/Pager";
@@ -200,160 +198,158 @@ export default function NotificationsPage() {
   }, []);
 
   return (
-    <AuthGate>
-      <AppShell>
-        <div className="inbox-header">
-          <h1 className="page-title">
-            {unread > 0 ? `Notifications — ${unread} new` : "Notifications"}
-          </h1>
-          <div className="notif-page-controls">
-            <fieldset
-              className="inbox-bulk"
-              style={{ border: "none", padding: 0, margin: 0, minWidth: 0 }}
-              aria-label="Bulk actions"
+    <>
+      <div className="inbox-header">
+        <h1 className="page-title">
+          {unread > 0 ? `Notifications — ${unread} new` : "Notifications"}
+        </h1>
+        <div className="notif-page-controls">
+          <fieldset
+            className="inbox-bulk"
+            style={{ border: "none", padding: 0, margin: 0, minWidth: 0 }}
+            aria-label="Bulk actions"
+          >
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => {
+                doMarkAllRead().catch(() => undefined);
+              }}
             >
-              <button
-                type="button"
-                className="btn btn-small"
-                onClick={() => {
-                  doMarkAllRead().catch(() => undefined);
-                }}
-              >
-                Mark all as read
-              </button>
-              <button
-                type="button"
-                className="btn btn-small btn-danger"
-                disabled={selectedIds.size === 0}
-                onClick={() => setPendingDeleteSelected(true)}
-              >
-                Delete selected
-              </button>
-              <button
-                type="button"
-                className="btn btn-small btn-danger"
-                disabled={total === 0}
-                onClick={() => setPendingDeleteAll(true)}
-              >
-                Delete all
-              </button>
-              {selectedIds.size > 0 ? (
-                <span className="inbox-selection-count">{selectedIds.size} selected</span>
-              ) : null}
-            </fieldset>
-            <label className="inbox-filter">
-              <span>Show</span>
-              <Select
-                value={unreadOnly ? "unread" : "all"}
-                onChange={(v) => changeUnreadOnly(v === "unread")}
-                options={[
-                  { value: "all", label: "All notifications" },
-                  { value: "unread", label: "Unread only" },
-                ]}
-              />
-            </label>
-          </div>
-        </div>
-        {error ? <div className="notice error">{error}</div> : null}
-        {items.length === 0 ? (
-          <NoNotifications loading={loading} />
-        ) : (
-          <>
-            <div className="notif-page-columns">
-              <input
-                type="checkbox"
-                className="inbox-checkbox"
-                checked={allVisibleSelected}
-                aria-label="Select all visible notifications"
-                onChange={() => setSelectedIds((prev) => toggleSelectAll(prev, visibleIds))}
-              />
-              <span>Notification</span>
-              <span>Time</span>
-            </div>
-            <div className="notif-page-list">
-              {items.map((n) => {
-                const meta = notificationMeta(n);
-                const href = notificationLink(n);
-                return (
-                  <div
-                    key={n.id}
-                    className={`notif-page-item ${
-                      isUnread(n.read_at) ? "notif-unread" : "notif-read"
-                    } ${notificationSeverityClass(n.severity)}`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="inbox-checkbox"
-                      checked={selectedIds.has(n.id)}
-                      aria-label={`Select: ${n.message}`}
-                      onChange={() => toggleSelected(n.id)}
-                    />
-                    <div className="notif-page-item-main">
-                      <span className={`chip ${meta.className}`}>{meta.label}</span>
-                      {href ? (
-                        <Link
-                          className="notif-page-message notif-message-link"
-                          href={href}
-                          onClick={() => openItem(n)}
-                        >
-                          {n.message}
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          className="notif-item-main-btn notif-page-message"
-                          onClick={() => openItem(n)}
-                        >
-                          {n.message}
-                        </button>
-                      )}
-                    </div>
-                    <div className="notif-page-actions">
-                      <span className="notif-time">{formatRelativeTime(n.created_at)}</span>
-                      {isUnread(n.read_at) ? (
-                        <button
-                          type="button"
-                          className="btn btn-small"
-                          onClick={() => {
-                            markRead(n.id).catch(() => undefined);
-                          }}
-                        >
-                          Mark read
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <Pager
-              page={page}
-              pageSize={pageSize}
-              total={total}
-              onPageChange={setPage}
-              onPageSizeChange={changePageSize}
+              Mark all as read
+            </button>
+            <button
+              type="button"
+              className="btn btn-small btn-danger"
+              disabled={selectedIds.size === 0}
+              onClick={() => setPendingDeleteSelected(true)}
+            >
+              Delete selected
+            </button>
+            <button
+              type="button"
+              className="btn btn-small btn-danger"
+              disabled={total === 0}
+              onClick={() => setPendingDeleteAll(true)}
+            >
+              Delete all
+            </button>
+            {selectedIds.size > 0 ? (
+              <span className="inbox-selection-count">{selectedIds.size} selected</span>
+            ) : null}
+          </fieldset>
+          <label className="inbox-filter">
+            <span>Show</span>
+            <Select
+              value={unreadOnly ? "unread" : "all"}
+              onChange={(v) => changeUnreadOnly(v === "unread")}
+              options={[
+                { value: "all", label: "All notifications" },
+                { value: "unread", label: "Unread only" },
+              ]}
             />
-          </>
-        )}
-        {pendingDeleteSelected ? (
-          <ConfirmDialog
-            title="Delete selected notifications"
-            body={`Deleting these ${selectedIds.size} notifications is permanent. Continue?`}
-            confirmLabel="Delete"
-            onConfirm={doDeleteSelected}
-            onClose={() => setPendingDeleteSelected(false)}
+          </label>
+        </div>
+      </div>
+      {error ? <div className="notice error">{error}</div> : null}
+      {items.length === 0 ? (
+        <NoNotifications loading={loading} />
+      ) : (
+        <>
+          <div className="notif-page-columns">
+            <input
+              type="checkbox"
+              className="inbox-checkbox"
+              checked={allVisibleSelected}
+              aria-label="Select all visible notifications"
+              onChange={() => setSelectedIds((prev) => toggleSelectAll(prev, visibleIds))}
+            />
+            <span>Notification</span>
+            <span>Time</span>
+          </div>
+          <div className="notif-page-list">
+            {items.map((n) => {
+              const meta = notificationMeta(n);
+              const href = notificationLink(n);
+              return (
+                <div
+                  key={n.id}
+                  className={`notif-page-item ${
+                    isUnread(n.read_at) ? "notif-unread" : "notif-read"
+                  } ${notificationSeverityClass(n.severity)}`}
+                >
+                  <input
+                    type="checkbox"
+                    className="inbox-checkbox"
+                    checked={selectedIds.has(n.id)}
+                    aria-label={`Select: ${n.message}`}
+                    onChange={() => toggleSelected(n.id)}
+                  />
+                  <div className="notif-page-item-main">
+                    <span className={`chip ${meta.className}`}>{meta.label}</span>
+                    {href ? (
+                      <Link
+                        className="notif-page-message notif-message-link"
+                        href={href}
+                        onClick={() => openItem(n)}
+                      >
+                        {n.message}
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        className="notif-item-main-btn notif-page-message"
+                        onClick={() => openItem(n)}
+                      >
+                        {n.message}
+                      </button>
+                    )}
+                  </div>
+                  <div className="notif-page-actions">
+                    <span className="notif-time">{formatRelativeTime(n.created_at)}</span>
+                    {isUnread(n.read_at) ? (
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        onClick={() => {
+                          markRead(n.id).catch(() => undefined);
+                        }}
+                      >
+                        Mark read
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <Pager
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={changePageSize}
           />
-        ) : null}
-        {pendingDeleteAll ? (
-          <ConfirmDialog
-            title="Delete all notifications"
-            body={`This permanently removes all ${total} of your notifications, read and unread alike. Continue?`}
-            confirmLabel="Delete all"
-            onConfirm={doDeleteAll}
-            onClose={() => setPendingDeleteAll(false)}
-          />
-        ) : null}
-      </AppShell>
-    </AuthGate>
+        </>
+      )}
+      {pendingDeleteSelected ? (
+        <ConfirmDialog
+          title="Delete selected notifications"
+          body={`Deleting these ${selectedIds.size} notifications is permanent. Continue?`}
+          confirmLabel="Delete"
+          onConfirm={doDeleteSelected}
+          onClose={() => setPendingDeleteSelected(false)}
+        />
+      ) : null}
+      {pendingDeleteAll ? (
+        <ConfirmDialog
+          title="Delete all notifications"
+          body={`This permanently removes all ${total} of your notifications, read and unread alike. Continue?`}
+          confirmLabel="Delete all"
+          onConfirm={doDeleteAll}
+          onClose={() => setPendingDeleteAll(false)}
+        />
+      ) : null}
+    </>
   );
 }
