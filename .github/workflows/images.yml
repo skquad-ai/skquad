@@ -168,8 +168,9 @@ jobs:
             image: skquad-http-proxy
             # ADR-0029 D7 (S-467) complete: the chart default and the
             # published name are both skquad-http-proxy. The old name
-            # skquad-browser-proxy is retired; its last dual-published tag
-            # is 0.2.686 and older builds live under ghcr.io/rossbrigoli
+            # skquad-browser-proxy is retired; its last tag is the last
+            # release built before this change merged, and older builds live
+            # under ghcr.io/rossbrigoli
             # (see docs/ci-cd.md). The component and source folder keep
             # their old names.
 

@@ -859,7 +859,7 @@ hosts); the render fails otherwise.
   and the new proxy is ready: expect a minute or two. The image is
   `ghcr.io/skquad-ai/skquad-http-proxy` (`browserService.proxyImage`).
   `ghcr.io/skquad-ai` holds builds from 0.2.684 on; the retired name
-  `skquad-browser-proxy` stops at 0.2.686, and older builds stay under
+  `skquad-browser-proxy` gets no new tags after the retirement merged, and older builds stay under
   `ghcr.io/rossbrigoli`.
   A pin from 0.2.668 to 0.2.683 needs `proxyImage.repository` set to
   `ghcr.io/rossbrigoli/skquad-http-proxy`, and one before 0.2.668 needs

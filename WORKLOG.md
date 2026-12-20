@@ -4548,3 +4548,10 @@ D
 - Commands: both workflow YAMLs parse; check_browser_proxy_template.sh, check_browser_per_agent_template.sh, check_internal_names.sh, check_docs_freshness.sh all pass.
 - Context: step 2 merged as f6637b59 (#1117); k3s http-proxy verified 2/2 on ghcr.io/skquad-ai/skquad-http-proxy:0.2.684 with curl-through from skquad-browser (http+https 200).
 - Result: PR opened.
+
+## 2026-12-20 17:35 ACDT — S-467 D7 step 3 fix-up: no pinned "last tag" for the retired name (Sherlock)
+
+- objective: CC review note on #1166 — docs/comments claimed skquad-browser-proxy's last tag is 0.2.686, but every Images run before #1166 merges keeps dual-publishing the old name (0.2.687/0.2.689/0.2.693 already exist). Name no version.
+- files changed: images.yml comment, browser-proxy/README.md, charts/skquad/values.yaml, docs/adr/0029, docs/ci-cd.md, docs/operator-runbook.md — all now say "the last release built before the retirement merged".
+- command/test run: grep shows no 0.2.686 outside WORKLOG; images.yml parses.
+- result: pushed to sherlock/S-467-d7-step3.
