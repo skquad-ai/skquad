@@ -4606,3 +4606,14 @@ D
 - Commands: `npx tsc --noEmit`; `TZ=UTC npx vitest run`; `npx next build`; a headless Chromium run against `next dev` with a stub API.
 - Result: tsc clean; 170 files and 2,431 tests pass; the build passes. In the browser the sidebar stays the same DOM node across Squads, Agents, Cost management, Settings and Dashboard, with no removals. `/` returns 307 to /dashboard. /squads/{id}/prompt still redirects. The squad crumb resolves. No page errors.
 - Next: PR, review by Sherlock.
+
+## 2026-12-20 22:15 ACST — S-494 Agent workspace volume not writable by the agent (issue #1171)
+- Objective: fix agents writing their files to an ephemeral /tmp directory instead of their workspace volume. The operator mounted the workspace PVC without a pod fsGroup, so the volume root stayed root:root 755 and the runtime (uid 65532) could not write to it; resolve_workspace_base() then fell back to /tmp/skquad-workspaces without a word. Files were invisible in the workspace browser and lost on pod replacement.
+- Files changed: operator/internal/controller/agent_controller.go (+ agent_controller_pvc_test.go), agent-runtime/skquad_runtime/workspace.py (+ tests/test_workspace.py), operator/README.md, docs/agent-storage-ops.md, WORKLOG.md.
+- Commands:
+  - `go vet` and `go test ./... -count=1` (operator), coverage gate 83.41% (floor 70);
+  - `python3 -m pytest tests` (agent-runtime): 999 passed; the 2 ShutdownDrainTest failures need fastapi, which is not installed locally (CI installs it).
+- Result:
+  - agent pods with a workspace volume get fsGroup 65532 with fsGroupChangePolicy OnRootMismatch;
+  - the runtime logs an error once per path when the operator-declared mount is missing or not writable, then still falls back.
+- Next: PR, review, deploy. On rollout, agents with storage restart once (pod template change); the kubelet fixes the volume group on the first mount. Live check: an agent writes a file and it shows in the workspace browser. Follow-up to discuss: exec can still write outside the workspace (/tmp, $HOME).

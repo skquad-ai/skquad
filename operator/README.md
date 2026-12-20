@@ -80,6 +80,11 @@ For each `Agent`, the operator:
 - Creates the workspace PVC when `storage.enabled` is set:
   - The storage class passes through untouched.
   - `SKQUAD_MAX_AGENT_STORAGE` caps the size (default 10Gi).
+  - The pod gets `fsGroup: 65532` (the runtime's uid and gid) with
+    `fsGroupChangePolicy: OnRootMismatch`, so the kubelet makes the volume
+    writable by the agent. A new volume's root belongs to root with mode
+    755; without the fsGroup the agent cannot write to it. Agents without
+    storage get no fsGroup.
 - Adds the **netpol-guard** init container, which is on by default. It checks
   that egress is really blocked before the agent container starts. This
   closes the race between the pod starting and the network policy taking

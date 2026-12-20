@@ -65,16 +65,62 @@ def resolve_workspace_base(base_dest: str | Path | None = None) -> Path:
        ``/workspace``) when it exists and is writable,
     4. the ephemeral ``/tmp`` base — storage-disabled agents keep the
        pre-PVC behaviour exactly.
+
+    The operator sets ``SKQUAD_WORKSPACE_MOUNT_PATH`` only for agents that
+    have a workspace volume. When it is set but the mount is missing or not
+    writable, the fallback still happens (the agent keeps working), but it
+    is logged as an error once per path: files written there are invisible
+    in the workspace browser and lost when the pod is replaced (issue
+    #1171).
     """
     if base_dest:
         return Path(base_dest)
     env_base = os.environ.get("SKQUAD_WORKSPACE_BASE")
     if env_base:
         return Path(env_base)
-    mount = Path(os.environ.get("SKQUAD_WORKSPACE_MOUNT_PATH", DEFAULT_PVC_MOUNT_PATH))
+    declared_mount = os.environ.get("SKQUAD_WORKSPACE_MOUNT_PATH")
+    mount = Path(declared_mount or DEFAULT_PVC_MOUNT_PATH)
     if mount.is_dir() and os.access(mount, os.W_OK):
         return mount
+    if declared_mount:
+        _report_unusable_mount(mount)
     return Path(DEFAULT_WORKSPACE_BASE)
+
+
+# Mount paths already reported by _report_unusable_mount, so the error is
+# logged once per process instead of on every workspace lookup.
+_REPORTED_UNUSABLE_MOUNTS: set[str] = set()
+
+
+def _report_unusable_mount(mount: Path) -> None:
+    """Log, once per path, why the declared workspace mount is not used."""
+    key = str(mount)
+    if key in _REPORTED_UNUSABLE_MOUNTS:
+        return
+    _REPORTED_UNUSABLE_MOUNTS.add(key)
+    details: dict[str, Any] = {
+        "mount_path": key,
+        "fallback": DEFAULT_WORKSPACE_BASE,
+        "uid": os.getuid(),
+        "gids": sorted({os.getgid(), *os.getgroups()}),
+    }
+    try:
+        st = mount.stat()
+    except OSError as exc:
+        reason = "the workspace volume is not mounted"
+        details["error"] = str(exc)
+    else:
+        if not mount.is_dir():
+            reason = "the workspace mount path is not a directory"
+        else:
+            reason = "the workspace volume is not writable by the agent"
+        details.update(owner_uid=st.st_uid, owner_gid=st.st_gid, mode=oct(st.st_mode & 0o7777))
+    LOGGER.error(
+        "%s; using the ephemeral fallback, so files are not kept and the "
+        "workspace browser will not show them",
+        reason,
+        extra=details,
+    )
 
 
 def check_free_space(
