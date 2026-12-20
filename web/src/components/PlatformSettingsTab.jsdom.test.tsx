@@ -221,6 +221,42 @@ describe("PlatformSettingsTab save", () => {
 });
 
 // S-287: agent pod resources fields on the Platform tab.
+describe("PlatformSettingsTab approval requests", () => {
+  it("shows the 48 hour default when the platform reports nothing", async () => {
+    await mount();
+    expect(screen.getByLabelText("Approval requests expire after hours")).toHaveValue("48");
+    expect(screen.getByText("Current platform setting: 48 hour(s).")).toBeInTheDocument();
+  });
+
+  it("an expiry edit sends one PUT with only approval_expiry_hours and confirms", async () => {
+    env.loadResponse = { idle_scale_to_zero_minutes: 20, embedder_runtime: "cuda", approval_expiry_hours: 48 };
+    await mount();
+    const input = screen.getByLabelText("Approval requests expire after hours");
+    await userEvent.clear(input);
+    await userEvent.type(input, "72");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(env.putCalls).toHaveLength(1));
+    expect(env.putCalls[0].body).toEqual({ approval_expiry_hours: 72 });
+    expect(
+      screen.getByText("Saved: approval requests expire after 72 hour(s) without an answer."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Current platform setting: 72 hour(s).")).toBeInTheDocument();
+  });
+
+  it("an expiry over 720 hours blocks submit", async () => {
+    await mount();
+    // Make the form dirty via runtime so Save is enabled while the hours are invalid.
+    await chooseOption(screen.getByLabelText("Embedder compute runtime"), "cpu");
+    const input = screen.getByLabelText("Approval requests expire after hours");
+    await userEvent.clear(input);
+    await userEvent.type(input, "800");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Approval requests must expire after 1 to 720 hours.");
+    expect(env.putCalls).toHaveLength(0);
+  });
+});
+
 describe("PlatformSettingsTab agent pod resources", () => {
   it("shows the four resource inputs with loaded values and defaults", async () => {
     env.loadResponse = {

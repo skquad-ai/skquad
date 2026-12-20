@@ -88,6 +88,11 @@ func main() {
 	// applied upsert per aggregate). Idempotent; safe on every replica.
 	go httpapi.RunOutboxRetention(context.Background(), store, cfg.OutboxSweepInterval, cfg.OutboxRetention)
 	slog.Info("started outbox retention sweep", "interval", cfg.OutboxSweepInterval, "retention", cfg.OutboxRetention)
+	// Approval request expiry: closes pending tool-call approval requests
+	// older than the approval expiry platform setting (default 48 h), and
+	// their inbox messages. Safe on every replica (SKIP LOCKED).
+	go httpapi.RunConfirmationExpiry(context.Background(), store, httpapi.DefaultConfirmationExpiryTick)
+	slog.Info("started approval request expiry sweep", "interval", httpapi.DefaultConfirmationExpiryTick)
 
 	// S-281: scheduled-job (cron) scheduler. Claims due jobs atomically
 	// (SKIP LOCKED) and fires them through the canonical agent-run path

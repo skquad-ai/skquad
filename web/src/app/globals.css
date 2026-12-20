@@ -566,6 +566,8 @@ button {
 .chip-stalled { color: var(--status-stalled); background: var(--status-stalled-bg); }
 .chip-blocked { color: var(--status-blocked); background: var(--status-blocked-bg); }
 .chip-in-review { color: var(--status-in-review); background: var(--status-in-review-bg); }
+/* An agent waiting for the owner's approval: the same "needs a person" colours as In review. */
+.chip-waiting-approval { color: var(--status-in-review); background: var(--status-in-review-bg); }
 .chip-idle { color: var(--status-idle); background: var(--status-idle-bg); }
 .chip-error { color: var(--status-error); background: var(--status-error-bg); }
 /* S-180: pre-save provider/model Test button status line. */

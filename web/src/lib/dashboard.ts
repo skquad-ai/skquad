@@ -19,6 +19,8 @@ export type DashboardAgent = {
   last_task?: AgentTaskBrief | null;
   // S-473: whether the agent's pod is up; absent means show nothing.
   runtime?: AgentRuntime | null;
+  // Approval requests waiting for an answer; absent means none.
+  pending_approvals?: number;
 };
 
 export type DashboardSquad = {
@@ -119,9 +121,16 @@ export function dashboardTotals(payload: DashboardPayload | null): DashboardTota
     }
     for (const agent of squad.agents ?? []) {
       totals.agents += 1;
-      const status = agentStatus({ id: agent.id, squad_id: agent.squad_id, name: agent.name, status: agent.status });
+      const status = agentStatus({
+        id: agent.id,
+        squad_id: agent.squad_id,
+        name: agent.name,
+        status: agent.status,
+        pending_approvals: agent.pending_approvals,
+      });
       if (status === "error") totals.agentsError += 1;
-      else if (status === "running") totals.agentsRunning += 1;
+      // An agent waiting for approval is mid-work: count it as running.
+      else if (status === "running" || status === "waiting-approval") totals.agentsRunning += 1;
       else totals.agentsIdle += 1;
     }
   }

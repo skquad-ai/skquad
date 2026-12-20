@@ -106,6 +106,9 @@ export type Agent = {
   // S-473: whether the agent's own pod is up. Absent (old control plane,
   // cluster unreadable, no CR yet) means "show nothing".
   runtime?: AgentRuntime | null;
+  // How many of the agent's approval requests wait for an answer.
+  // Absent means none (or an older control plane).
+  pending_approvals?: number;
   created_at?: string;
   updated_at?: string;
 };

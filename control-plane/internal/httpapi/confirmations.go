@@ -55,7 +55,9 @@ const (
 	// (resource, agent, tool, args_hash) while a pending row younger than
 	// this exists returns that row's id, with no new row and no second
 	// inbox message. An older pending row is expired and a new one asked
-	// for, so an ignored request eventually reaches the owner again.
+	// for, so an ignored request eventually reaches the owner again. When
+	// the approval expiry setting is shorter, the expiry wins
+	// (confirmationFreshSince).
 	confirmationPendingFresh = 24 * time.Hour
 	// confirmationRenotifyAfter: a deduplicated check re-sends the owner's
 	// inbox message only for a pending row with none that has not been
@@ -169,7 +171,7 @@ func (s *Server) requestConfirmation(ctx context.Context, resourceID, agentID, t
 		State:       domain.ConfirmationPending,
 		RequestedBy: resource.OwnerUserID,
 		Display:     display,
-	}, now.Add(-confirmationPendingFresh), now.Add(-confirmationRenotifyAfter))
+	}, s.confirmationFreshSince(ctx, now), now.Add(-confirmationRenotifyAfter))
 	if err != nil {
 		return nil, err
 	}
@@ -262,6 +264,7 @@ func (s *Server) approveConfirmationOnce(ctx context.Context, caller *domain.Use
 	if err != nil {
 		return nil, mapConfirmationStoreErr(err)
 	}
+	s.closeConfirmationInbox(ctx, updated)
 	s.notifyConfirmationAgent(ctx, caller, updated, resource, confirmationDecision{state: domain.ConfirmationApprovedOnce})
 	return updated, nil
 }
@@ -314,6 +317,7 @@ func (s *Server) approveConfirmationStanding(ctx context.Context, caller *domain
 	if err != nil {
 		return nil, nil, mapConfirmationStoreErr(err)
 	}
+	s.closeConfirmationInbox(ctx, updated)
 	s.notifyConfirmationAgent(ctx, caller, updated, resource, confirmationDecision{state: domain.ConfirmationApprovedStanding, expiresAt: expiresAt})
 	return updated, grant, nil
 }
@@ -352,6 +356,7 @@ func (s *Server) denyConfirmation(ctx context.Context, caller *domain.User, conf
 	if err != nil {
 		return nil, mapConfirmationStoreErr(err)
 	}
+	s.closeConfirmationInbox(ctx, updated)
 	// Best-effort outcome message (slice B pattern: never fail the
 	// committed transition on notification trouble).
 	_, _ = s.store.CreateInboxMessage(ctx, &domain.InboxMessage{

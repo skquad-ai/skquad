@@ -10,6 +10,7 @@ export type StatusKey =
   | "waking"
   | "stalled"
   | "blocked"
+  | "waiting-approval"
   | "in-review"
   | "idle"
   | "error"
@@ -24,6 +25,7 @@ export const statusLabels: Record<StatusKey, string> = {
   waking: "Waking up…",
   stalled: "Stalled",
   blocked: "Blocked",
+  "waiting-approval": "Waiting for approval",
   "in-review": "In review",
   idle: "Idle",
   error: "Error",
@@ -40,6 +42,7 @@ export const statusAttention: Record<StatusKey, number> = {
   "over-budget": 1,
   stalled: 2,
   blocked: 3,
+  "waiting-approval": 3,
   "in-review": 4,
   running: 5,
   waking: 5,
@@ -66,6 +69,10 @@ export function agentStatus(agent: Agent): StatusKey {
   const status = (agent.status ?? "").toLowerCase();
   if (status === "error" || status === "failed") return "error";
   if (status === "paused") return "paused";
+  // An approval request of the agent's is waiting for an answer (a
+  // command or tool call it may not run without the owner's yes). The
+  // request closes when it is answered or expires.
+  if ((agent.pending_approvals ?? 0) > 0) return "waiting-approval";
   // S-473: the pod is starting, or the agent has work while still scaled
   // to zero (the operator has not started the pod yet): it is waking up.
   const runtime = agent.runtime?.state;

@@ -52,6 +52,7 @@ describe("agentBucket", () => {
     expect(agentBucket({ id: "x", squad_id: "s", name: "n", status: "paused" })).toBe("idle");
     expect(agentBucket({ id: "x", squad_id: "s", name: "n", status: "blocked" })).toBe("idle");
     expect(agentBucket({ id: "x", squad_id: "s", name: "n", status: "" })).toBe("idle");
+    expect(agentBucket({ id: "x", squad_id: "s", name: "n", status: "idle", pending_approvals: 1 })).toBe("running");
   });
 });
 

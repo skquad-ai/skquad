@@ -4675,3 +4675,15 @@ D
 - Commands: control-plane `go vet` and `go test ./...`. Read-only check of the live prompt size in the test env: the platform tier is 4,646 of 5,200 tokens.
 - Result: all control-plane tests pass.
 - Next: PR, CI, review by Sherlock, deploy the api-server, then ask the agent who it is.
+## 2026-12-21 00:40 ACDT — S-497 Approval requests expire, close their inbox item, and show "Waiting for approval"
+- Objective: the runner agent seemed hung for minutes; it was waiting on exec approvals nobody saw. Old approval requests stayed pending, and their inbox messages stayed unread after a decision. Ross asked for expiry (48 h default, configurable in platform settings), closing the inbox message, and an agent status that shows it waits for approval. The 5 stale runner requests on the test env were denied by hand first.
+- Files changed:
+  - control-plane/internal/domain/approval_expiry.go: platform setting `approval_expiry_seconds`, default 48 h, 1 to 720 h, `ResolveApprovalExpiry` falls back to the default.
+  - control-plane/internal/storage (storage.go, postgres_confirmations.go, memory_confirmations.go): `ExpirePendingConfirmations` (oldest first, batch, FOR UPDATE SKIP LOCKED, inbox read + audit in one transaction), `CloseConfirmationInboxMessages`, `CountPendingConfirmationsByAgent`; the dedup path's expire step also marks the old row's inbox message read.
+  - control-plane/internal/httpapi/confirmation_expiry.go + cmd/api/main.go: sweep each minute on every replica, audit `confirmation.expired` (system actor); dedup window capped by the expiry; approve-once, approve-standing and deny mark the inbox message read; `pending_approvals` on agent get/list and dashboard agents (derived, not stored, so the operator's stored status and scale-to-zero are untouched).
+  - control-plane/internal/httpapi/admin_settings.go: `approval_expiry_hours` on GET/PUT `/admin/settings`.
+  - web: Settings → Platform "Approval requests" card (lib/platformSettings.ts, PlatformSettingsTab.tsx); status `waiting-approval` "Waiting for approval" (lib/status.ts, after error and paused), counted as running in the dashboard and directory buckets; `.chip-waiting-approval` beside `.chip-in-review` in globals.css.
+  - docs: tg8-grant-approvals-spec.md, api-design.md, web-app-ux.md.
+- Tests: storage expiry contract on memory and Postgres (limit, oldest first, inbox closed, decided rows untouched, audit, counts, dedup closes inbox); httpapi sweep at +47 h / +49 h, 2 h setting, decisions close inbox, admin setting bounds and 403; web unit and jsdom tests for the setting, the status and the buckets.
+- Commands: `go vet ./...`, `go test ./... -count=1` with local Postgres (all ok); gocognit ≤ 15 on the new functions; web `npx tsc --noEmit`, `npx vitest run` (170 files, 2,446 tests); globals.css braces balanced; internal names check ok.
+- Next: PR, CI, review and deploy by Sherlock, live check on the test env.

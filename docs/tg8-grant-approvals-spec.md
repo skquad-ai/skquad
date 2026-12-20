@@ -113,7 +113,8 @@ depth.
   admin sees all) + DELETE to revoke (effective ≤30s via gateway cache TTL).
 - **Dedup (ADR-0025 D4.2, all tools).** `/confirmation/check` for a call that
   already has a `pending` row (same resource, agent, tool, args_hash, and the
-  same owner) created in the last 24 hours returns that row's id: no new row,
+  same owner) created in the last 24 hours (or the approval expiry, when that
+  is shorter) returns that row's id: no new row,
   no second inbox message, audit `confirmation.deduplicated`. An older
   pending row is moved to `expired` and a new one opened, so an ignored ask
   reaches the owner again. Lookup and insert run under a per-call advisory
@@ -122,6 +123,22 @@ depth.
   later check sends it, but only once the row has been untouched for 2
   minutes, and the same atomic step claims the re-send (it sets
   `updated_at`), so concurrent checks never send two.
+- **Expiry.** A request nobody answers is closed after the approval expiry,
+  48 hours by default. Platform admins set it in Settings → Platform
+  (`approval_expiry_hours` on `GET`/`PUT /api/v1/admin/settings`, 1 to 720
+  hours, stored as `approval_expiry_seconds` in `platform_settings`). A
+  sweep on every control-plane replica runs each minute: it moves pending
+  rows older than the expiry to `expired`, marks their inbox messages read
+  and writes `confirmation.expired` (system actor) in the same transaction.
+  The agent's next consume of an expired request is refused
+  `confirmation_expired`.
+- **Closing the inbox message.** The inbox message for a request is marked
+  read once the request is closed: approved, denied or expired, wherever
+  it was answered. The Inbox card then shows the outcome.
+- **Waiting for approval.** Agent reads (`GET /agents/:id`, the squad's
+  agent list and the dashboard) carry `pending_approvals`, the agent's open
+  requests; it is not stored and is left out at 0. The web shows such an
+  agent as **Waiting for approval** (error and paused still win).
 - **Display (ADR-0025 D4.3).** The check takes an optional `display`, the
   owner-facing summary of the call (the git push gate sends one line per
   gated ref, push options and counts). The CP replaces control and format

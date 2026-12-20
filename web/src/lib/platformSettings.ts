@@ -22,19 +22,28 @@ import {
   parseIdleMinutesInput,
 } from "./idleScaleToZero";
 
+// Approval request expiry: how long a tool-call approval request waits
+// for an answer before it is closed as expired. Mirrors the control-plane
+// bounds (1 hour to 30 days) and default (48 hours).
+export const APPROVAL_EXPIRY_MIN_HOURS = 1;
+export const APPROVAL_EXPIRY_MAX_HOURS = 720;
+export const DEFAULT_APPROVAL_EXPIRY_HOURS = 48;
+
 // PlatformSettingsCurrent is the persisted platform settings block.
 export type PlatformSettingsCurrent = {
   idleMinutes: number;
   embedderRuntime: EmbedderRuntime;
   agentResources: AgentResourcesSettings;
+  approvalExpiryHours: number;
 };
 
 // PlatformSettingsFormValues mirrors the tab form (raw text for the
-// minutes input so mid-typing states are representable).
+// number inputs so mid-typing states are representable).
 export type PlatformSettingsFormValues = {
   idleMinutes: string;
   embedderRuntime: EmbedderRuntime;
   agentResources: AgentResourcesSettings;
+  approvalExpiryHours: string;
 };
 
 // PlatformSettingsChanges is the wire payload: only changed keys.
@@ -42,7 +51,28 @@ export type PlatformSettingsChanges = {
   idle_scale_to_zero_minutes?: number;
   embedder_runtime?: EmbedderRuntime;
   agent_resources?: AgentResourcesSettings;
+  approval_expiry_hours?: number;
 };
+
+// parseApprovalExpiryInput parses the hours input. Empty text is an
+// error: the setting always has a value.
+export function parseApprovalExpiryInput(raw: string): { value: number | null; error: string | null } {
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return { value: null, error: "Enter a number of hours for approval requests." };
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed)) {
+    return { value: null, error: "Enter whole hours for approval requests." };
+  }
+  if (parsed < APPROVAL_EXPIRY_MIN_HOURS || parsed > APPROVAL_EXPIRY_MAX_HOURS) {
+    return {
+      value: null,
+      error: `Approval requests must expire after ${APPROVAL_EXPIRY_MIN_HOURS} to ${APPROVAL_EXPIRY_MAX_HOURS} hours.`,
+    };
+  }
+  return { value: parsed, error: null };
+}
 
 export type PlatformSettingsDiff = {
   changes: PlatformSettingsChanges;
@@ -61,6 +91,7 @@ export function formFromPlatformSettings(current: PlatformSettingsCurrent): Plat
     idleMinutes: String(current.idleMinutes),
     embedderRuntime: current.embedderRuntime,
     agentResources: { ...current.agentResources },
+    approvalExpiryHours: String(current.approvalExpiryHours),
   };
 }
 
@@ -105,6 +136,13 @@ export function diffPlatformSettings(
     changes.agent_resources = { ...form.agentResources };
   }
 
+  const { value: hours, error: hoursError } = parseApprovalExpiryInput(form.approvalExpiryHours);
+  if (hoursError) {
+    errors.push(hoursError);
+  } else if (hours !== null && hours !== current.approvalExpiryHours) {
+    changes.approval_expiry_hours = hours;
+  }
+
   return { changes, errors };
 }
 
@@ -112,7 +150,8 @@ export function hasPlatformSettingsChanges(changes: PlatformSettingsChanges): bo
   return (
     changes.idle_scale_to_zero_minutes !== undefined ||
     changes.embedder_runtime !== undefined ||
-    changes.agent_resources !== undefined
+    changes.agent_resources !== undefined ||
+    changes.approval_expiry_hours !== undefined
   );
 }
 
@@ -123,11 +162,13 @@ export async function loadPlatformSettings(token: string): Promise<PlatformSetti
     idle_scale_to_zero_minutes?: number;
     embedder_runtime?: string;
     agent_resources?: Partial<AgentResourcesSettings>;
+    approval_expiry_hours?: number;
   }>("/admin/settings", token);
   return {
     idleMinutes: res.idle_scale_to_zero_minutes ?? DEFAULT_IDLE_SCALE_TO_ZERO_MINUTES,
     embedderRuntime: normalizeEmbedderRuntime(res.embedder_runtime),
     agentResources: normalizeAgentResources(res.agent_resources),
+    approvalExpiryHours: res.approval_expiry_hours ?? DEFAULT_APPROVAL_EXPIRY_HOURS,
   };
 }
 
@@ -146,6 +187,7 @@ export async function savePlatformSettingsChanges(
     idle_scale_to_zero_minutes?: number;
     embedder_runtime?: string;
     agent_resources?: Partial<AgentResourcesSettings>;
+    approval_expiry_hours?: number;
   }>("/admin/settings", token, changes);
   return {
     idleMinutes: res.idle_scale_to_zero_minutes ?? current.idleMinutes,
@@ -157,6 +199,7 @@ export async function savePlatformSettingsChanges(
       res.agent_resources !== undefined
         ? normalizeAgentResources({ ...current.agentResources, ...res.agent_resources })
         : current.agentResources,
+    approvalExpiryHours: res.approval_expiry_hours ?? current.approvalExpiryHours,
   };
 }
 

@@ -139,7 +139,7 @@ func (s *Server) requestExecConfirmation(ctx context.Context, agent *domain.Agen
 		RequestedBy: owner,
 		Display:     execConfirmDisplay(argv, program),
 		ExecArgv:    argv,
-	}, now.Add(-confirmationPendingFresh), now.Add(-confirmationRenotifyAfter))
+	}, s.confirmationFreshSince(ctx, now), now.Add(-confirmationRenotifyAfter))
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (s *Server) checkExecPendingCap(ctx context.Context, agentID, hash string) 
 		return err
 	}
 	fresh := 0
-	freshSince := s.confirmationTime().Add(-confirmationPendingFresh)
+	freshSince := s.confirmationFreshSince(ctx, s.confirmationTime())
 	for _, c := range rows {
 		if c.ArgsHash == hash {
 			return nil

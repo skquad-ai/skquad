@@ -36,8 +36,11 @@ type adminSettingsView struct {
 	IdleScaleToZeroMinutes int                `json:"idle_scale_to_zero_minutes"`
 	EmbedderRuntime        string             `json:"embedder_runtime"`
 	AgentResources         agentResourcesView `json:"agent_resources"`
-	UpdatedAt              string             `json:"updated_at,omitempty"`
-	UpdatedBy              string             `json:"updated_by,omitempty"`
+	// ApprovalExpiryHours is how long a tool-call approval request waits
+	// for an answer before it is closed as expired (default 48).
+	ApprovalExpiryHours int    `json:"approval_expiry_hours"`
+	UpdatedAt           string `json:"updated_at,omitempty"`
+	UpdatedBy           string `json:"updated_by,omitempty"`
 }
 
 // agentResourcesView is the S-287 agent pod resources block: the four
@@ -100,6 +103,7 @@ func (s *Server) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 		IdleScaleToZeroMinutes: s.idleScaleToZeroMinutes(r),
 		EmbedderRuntime:        s.embedderRuntime(r),
 		AgentResources:         s.agentResources(r),
+		ApprovalExpiryHours:    int(s.approvalExpiry(r.Context()) / time.Hour),
 	})
 }
 
@@ -118,13 +122,14 @@ func (s *Server) putAdminSettings(w http.ResponseWriter, r *http.Request) {
 		IdleScaleToZeroMinutes *int                `json:"idle_scale_to_zero_minutes"`
 		EmbedderRuntime        *string             `json:"embedder_runtime"`
 		AgentResources         *agentResourcesView `json:"agent_resources"`
+		ApprovalExpiryHours    *int                `json:"approval_expiry_hours"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.IdleScaleToZeroMinutes == nil && req.EmbedderRuntime == nil && req.AgentResources == nil {
+	if req.IdleScaleToZeroMinutes == nil && req.EmbedderRuntime == nil && req.AgentResources == nil && req.ApprovalExpiryHours == nil {
 		writeError(w, http.StatusBadRequest, "bad_request",
-			"at least one of idle_scale_to_zero_minutes / embedder_runtime / agent_resources is required")
+			"at least one of idle_scale_to_zero_minutes / embedder_runtime / agent_resources / approval_expiry_hours is required")
 		return
 	}
 	userID := currentUser(r.Context()).ID
@@ -142,19 +147,48 @@ func (s *Server) putAdminSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	approvalHours, ok := validateApprovalExpiryHours(w, req.ApprovalExpiryHours)
+	if !ok {
+		return
+	}
 
 	ctx := s.pendingUserAuditCtx(r, "settings.platform.update", "platform_settings", "", "", nil)
 
-	if !s.applyPlatformSettingBlocks(ctx, w, userID, runtime, minutes, agentRes) {
+	if !s.applyPlatformSettingBlocks(ctx, w, userID, settingBlocks{
+		embedderRuntime: runtime, idleMinutes: minutes, agentResources: agentRes, approvalExpiryHours: approvalHours,
+	}) {
 		return
 	}
+}
+
+// settingBlocks are the validated blocks of one PUT /admin/settings; zero
+// values mean "not sent".
+type settingBlocks struct {
+	embedderRuntime     string
+	idleMinutes         int
+	agentResources      *domain.AgentResourceSettings
+	approvalExpiryHours int
+}
+
+// validateApprovalExpiryHours checks the requested approval request
+// expiry. Returns 0 when the field is absent.
+func validateApprovalExpiryHours(w http.ResponseWriter, raw *int) (int, bool) {
+	if raw == nil {
+		return 0, true
+	}
+	if err := domain.ValidateApprovalExpiryHours(*raw); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return 0, false
+	}
+	return *raw, true
 }
 
 // applyPlatformSettingBlocks applies the validated setting blocks in
 // order (embedder runtime ConfigMap first, then the idle-scale mirror,
 // then agent resources) and writes the combined response. Writes the
 // error response and returns false on the first failure.
-func (s *Server) applyPlatformSettingBlocks(ctx context.Context, w http.ResponseWriter, userID, runtime string, minutes int, agentRes *domain.AgentResourceSettings) bool {
+func (s *Server) applyPlatformSettingBlocks(ctx context.Context, w http.ResponseWriter, userID string, b settingBlocks) bool {
+	runtime, minutes, agentRes := b.embedderRuntime, b.idleMinutes, b.agentResources
 	resp := map[string]any{}
 	// Embedder runtime: ConfigMap first (operator intent), DB second.
 	if runtime != "" {
@@ -181,6 +215,14 @@ func (s *Server) applyPlatformSettingBlocks(ctx context.Context, w http.Response
 			MemoryRequest: agentRes.MemoryRequest,
 			MemoryLimit:   agentRes.MemoryLimit,
 		}
+	}
+	if b.approvalExpiryHours != 0 {
+		seconds := strconv.Itoa(b.approvalExpiryHours * 3600)
+		if err := s.store.SetPlatformSetting(ctx, domain.PlatformSettingApprovalExpirySeconds, seconds, userID); err != nil {
+			writeStorageError(w, err)
+			return false
+		}
+		resp["approval_expiry_hours"] = b.approvalExpiryHours
 	}
 	writeJSON(w, http.StatusOK, resp)
 	return true

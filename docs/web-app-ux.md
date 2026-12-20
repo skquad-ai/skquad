@@ -85,7 +85,11 @@ The Inbox holds what needs the user: approval requests from agents
 (commands, Git pushes, gated tool calls), access requests, and messages.
 The views are My inbox, All messages and Unread only. An approval can be
 answered here or in the agent's chat (§3.4). Whichever is answered first
-wins, and the other place shows the answer, who gave it and when.
+wins, and the other place shows the answer, who gave it and when. An
+answered approval leaves Unread. One nobody answers expires after the
+platform's approval expiry (48 hours by default, §3.8): its card reads
+Expired and it leaves Unread too. While an agent has an approval waiting,
+its status chip reads **Waiting for approval**.
 
 ### 3.3 Squads
 
@@ -313,7 +317,9 @@ admins; members see some of them read-only.
   Budgets, one switch per alert, saved through the shared save bar.
 - **Platform** — Scaling (agents sleep after so many minutes without
   activity), the embedder runtime, agent CPU and memory (requests and
-  limits), and gateway convergence ("Reconcile gateway models").
+  limits), how long approval requests wait for an answer before they
+  expire (1 to 720 hours, 48 by default), and gateway convergence
+  ("Reconcile gateway models").
 
 Role is the only per-user control. Identity provider settings are set at
 install time (Helm values), not in the app.
