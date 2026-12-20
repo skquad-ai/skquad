@@ -78,6 +78,16 @@ export function agentStatus(agent: Agent): StatusKey {
   return "idle";
 }
 
+// The agent as the chat page shows it: while its reply text is streaming
+// in, whatever the last (30 s) agent read said, an agent that is writing a
+// reply is running and online. Error and paused stay as they are.
+export function agentWhileStreaming(agent: Agent | undefined, streaming: boolean): Agent | undefined {
+  if (!agent || !streaming) return agent;
+  const key = agentStatus(agent);
+  if (key === "error" || key === "paused") return agent;
+  return { ...agent, status: "busy", runtime: { state: "online" } };
+}
+
 // S-473: whether the agent's pod is up, shown beside the status chip.
 // Starting is left to the "Waking up…" status chip; null hides the chip
 // (no runtime reported, or starting).

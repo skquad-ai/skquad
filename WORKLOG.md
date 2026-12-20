@@ -4634,3 +4634,12 @@ D
 - Next: after merge, the k3s values can drop the explicit namespace: squad override. Then web squad settings for hosts, the ADR-0029 drills and flips (agent egress waits on the node anti-spoof rules), S-459.
 
 
+## 2026-12-20 22:45 ACDT — Agent header badge said "Waking up…" after the agent had answered
+
+- objective: in the v0.2.700 live check the agent page header said "Waking up…" while the reply streamed in and for a few seconds after it was stored.
+- cause: the header's status comes from the squad's agent list, which the page reads every 30 s. A stream event refreshed only the chat. The server side was right: the API reads the operator's status live, and the operator watches the agent's Deployment. Read again a minute later, runner was idle and online.
+- files changed:
+  - web/src/lib/status.ts: `agentWhileStreaming`. While reply text is streaming in, the header shows the agent running and online; error and paused stay as they are.
+  - web/src/app/squads/[id]/agents/[agentId]/page.tsx: `useAgentReadOnReply` re-reads the agent list when a reply starts streaming and when it is stored.
+  - tests: status unit tests; three page tests (streaming shows Running and Online and re-reads; no stream keeps the last read; a stored reply re-reads).
+- command/test run: vitest 170 files, 2437 tests, 91.14% branches; tsc clean; Sonar complexity script under 15 for both files; names and docs gates pass.
