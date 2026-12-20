@@ -952,7 +952,9 @@ recreated. With `priorityClass.create: false`, the class named by
 `browserService.perAgent.namespace: squad`, the default, runs each agent's
 browser in its squad namespace instead of `skquad-browser` (ADR-0030,
 docs/browser-per-agent.md §3.7). The operator, tool-gateway and
-control-plane images must support it (0.2.693 on). An install with
+control-plane images must support it (0.2.693 on); an older operator
+ignores the setting and keeps browsers in `skquad-browser`, so chart and
+images can upgrade in either order. An install with
 per-agent mode on that upgrades from a chart whose default was `browser`
 moves its browsers once the new images run; to keep them where they are,
 set `browser` before the upgrade. The move:
@@ -992,7 +994,8 @@ Squad namespaces enforce Pod Security `restricted` (the operator sets
 created by hand in a squad namespace, for debugging or a drill, must meet
 it too, or the API server rejects it: run as non-root, no privilege
 escalation, all capabilities dropped, `RuntimeDefault` seccomp, no host
-namespaces or host paths. The drills' pods do.
+namespaces or host paths. The drills' pods do. Do not change or remove
+these labels by hand: the operator sets them again on its next reconcile.
 
 Right after a switch, the gateway may still hold an agent's cached policy
 snapshot for up to its cache TTL (`SKQUAD_TOOL_GATEWAY_POLICY_TTL`, default

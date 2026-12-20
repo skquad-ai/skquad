@@ -1094,7 +1094,8 @@ browserService:
     # them in browserService.namespace. Switching moves every browser once
     # (an open browser session is lost). In squad mode the browser
     # resources must set cpu and memory requests and limits. Needs
-    # operator, tool-gateway and control-plane images from 0.2.693 on.
+    # operator, tool-gateway and control-plane images from 0.2.693 on;
+    # older images ignore it and keep browsers in browserService.namespace.
     namespace: squad
     # Object names are <namePrefix><agentId>.
     namePrefix: browser-
