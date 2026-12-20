@@ -4607,6 +4607,17 @@ D
 - Result: tsc clean; 170 files and 2,431 tests pass; the build passes. In the browser the sidebar stays the same DOM node across Squads, Agents, Cost management, Settings and Dashboard, with no removals. `/` returns 307 to /dashboard. /squads/{id}/prompt still redirects. The squad crumb resolves. No page errors.
 - Next: PR, review by Sherlock.
 
+## 2026-12-20 22:15 ACST — S-494 Agent workspace volume not writable by the agent (issue #1171)
+- Objective: fix agents writing their files to an ephemeral /tmp directory instead of their workspace volume. The operator mounted the workspace PVC without a pod fsGroup, so the volume root stayed root:root 755 and the runtime (uid 65532) could not write to it; resolve_workspace_base() then fell back to /tmp/skquad-workspaces without a word. Files were invisible in the workspace browser and lost on pod replacement.
+- Files changed: operator/internal/controller/agent_controller.go (+ agent_controller_pvc_test.go), agent-runtime/skquad_runtime/workspace.py (+ tests/test_workspace.py), operator/README.md, docs/agent-storage-ops.md, WORKLOG.md.
+- Commands:
+  - `go vet` and `go test ./... -count=1` (operator), coverage gate 83.41% (floor 70);
+  - `python3 -m pytest tests` (agent-runtime): 999 passed; the 2 ShutdownDrainTest failures need fastapi, which is not installed locally (CI installs it).
+- Result:
+  - agent pods with a workspace volume get fsGroup 65532 with fsGroupChangePolicy OnRootMismatch;
+  - the runtime logs an error once per path when the operator-declared mount is missing or not writable, then still falls back.
+- Next: PR, review, deploy. On rollout, agents with storage restart once (pod template change); the kubelet fixes the volume group on the first mount. Live check: an agent writes a file and it shows in the workspace browser. Follow-up to discuss: exec can still write outside the workspace (/tmp, $HOME).
+
 ## 2026-12-20 22:18 ACDT — S-468: ADR-0030 PR 4a, browser-in-squad-namespace drill (Claude Code)
 - Objective: the drill ADR-0030 requires before Pod Security enforce and the default flip to squad. Design reviewed by the reviewer before writing; their five additions folded in (browser-to-browser check, DNS control for the no-role pod, quota precondition, pod deadline, curl exit 6 is a FAIL).
 - Files changed: scripts/security-drills/browser_squad_ns_drill.sh (new), scripts/security-drills/tests/browser_squad_ns_drill_test.sh (new, stub kubectl, 16 cases), scripts/security-drills/bypass_suite.sh (agent and guard pods carry the agent role label, which the squad policies select on since #584; the agent pod meets restricted and sets automountServiceAccountToken at create time, since the old post-create patch can't change it and failed silently), docs/operator-runbook.md (drill section), docs/browser-per-agent.md (§3.7 pointer).
@@ -4614,3 +4625,4 @@ D
 - Result: PR opened. CI wiring for the new test (ci.yml) is the reviewer's follow-up.
 - Drill run on the k3s test cluster in squad mode (two agents browsing in the test squad, LAB_IP set): 45 PASS, 0 FAIL, 0 INFO. All 11 squad namespaces clean under a dry run of enforce=restricted. Blocked probes came back curl exit 7 (refused), not 28; comment and runbook corrected.
 - Next: on the k3s test cluster, set browserService.perAgent.namespace=squad, wake browsers, run the drill; on PASS, PR 4b (operator enforces restricted on squad namespaces, chart default squad, runbook note that hand-run pods in squad namespaces get rejected).
+

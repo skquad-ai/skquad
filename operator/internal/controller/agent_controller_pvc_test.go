@@ -210,6 +210,32 @@ func TestWorkspaceVolumeMountAndRecreateStrategy(t *testing.T) {
 	if secretMounts != 2 {
 		t.Fatalf("secret mounts = %d, want 2 (unchanged by S-135)", secretMounts)
 	}
+	// Issue #1171: the volume must be writable by the runtime's uid, so the
+	// pod carries fsGroup 65532 with the OnRootMismatch change policy.
+	sc := deployment.Spec.Template.Spec.SecurityContext
+	if sc == nil || sc.FSGroup == nil || *sc.FSGroup != 65532 {
+		t.Fatalf("pod securityContext = %#v, want fsGroup 65532", sc)
+	}
+	if sc.FSGroupChangePolicy == nil || *sc.FSGroupChangePolicy != corev1.FSGroupChangeOnRootMismatch {
+		t.Fatalf("fsGroupChangePolicy = %v, want OnRootMismatch", sc.FSGroupChangePolicy)
+	}
+}
+
+func TestWorkspaceFSGroupClearedWhenStorageTurnedOff(t *testing.T) {
+	t.Parallel()
+
+	spec := corev1.PodSpec{}
+	applyWorkspaceFSGroup(&spec, true)
+	if spec.SecurityContext == nil || spec.SecurityContext.FSGroup == nil {
+		t.Fatalf("fsGroup not set for a workspace pod: %#v", spec.SecurityContext)
+	}
+	applyWorkspaceFSGroup(&spec, false)
+	if spec.SecurityContext == nil {
+		t.Fatal("pod securityContext must stay non-nil so reconciles do not diff against the defaulted empty struct")
+	}
+	if spec.SecurityContext.FSGroup != nil || spec.SecurityContext.FSGroupChangePolicy != nil {
+		t.Fatalf("fsGroup left behind after storage was turned off: %#v", spec.SecurityContext)
+	}
 }
 
 func TestWorkspaceAbsentWhenStorageDisabled(t *testing.T) {
@@ -240,6 +266,10 @@ func TestWorkspaceAbsentWhenStorageDisabled(t *testing.T) {
 		if v.PersistentVolumeClaim != nil {
 			t.Fatalf("unexpected PVC volume when storage disabled: %#v", v)
 		}
+	}
+	// Issue #1171: no fsGroup without a workspace volume.
+	if sc := deployment.Spec.Template.Spec.SecurityContext; sc != nil && (sc.FSGroup != nil || sc.FSGroupChangePolicy != nil) {
+		t.Fatalf("fsGroup set without storage: %#v", sc)
 	}
 	// No WorkspaceReady condition when storage is not configured.
 	if cond := getCondition(t, k8sClient, types.NamespacedName{Name: agent.Name, Namespace: agent.Namespace}, "WorkspaceReady"); cond != nil {

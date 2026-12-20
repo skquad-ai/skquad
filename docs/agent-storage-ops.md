@@ -10,6 +10,15 @@ monitoring, and the backup stance.
   The operator creates or adopts `agent-<name>-workspace` (RWO) in the
   squad namespace before the Deployment, uses the `Recreate` strategy, and
   deletes the PVC through the agent finalizer unless told to keep it.
+- **Ownership.** The agent pod runs with `fsGroup: 65532`, the runtime's
+  uid and gid, and `fsGroupChangePolicy: OnRootMismatch`. The kubelet gives
+  the volume that group and makes it group-writable the first time it is
+  mounted; later mounts skip the recursive pass. If the runtime finds the
+  mount missing or not writable anyway, it logs an error ("the workspace
+  volume is not writable by the agent", with the owner, mode and the
+  runtime's uid and groups) and falls back to an ephemeral directory under
+  `/tmp`. Files written there are lost when the pod is replaced and do not
+  show in the workspace browser.
 - **Layout.** The runtime uses the PVC as its workspace base, with `git/`,
   `tasks/` and `scratch/` under the mount.
 - **Crash resume.** A task journal lets a re-claimed task resume, and old

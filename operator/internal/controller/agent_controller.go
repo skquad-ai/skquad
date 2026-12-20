@@ -45,6 +45,10 @@ const (
 	workspaceVolumeName       = "workspace"
 	defaultWorkspaceSize      = "2Gi"
 	defaultWorkspaceMountPath = "/workspace"
+	// agentRuntimeUID is the uid and gid the agent runtime images run as
+	// (USER 65532:65532 in agent-runtime/Dockerfile and every flavor). It is
+	// the fsGroup of agent pods that mount a workspace volume.
+	agentRuntimeUID int64 = 65532
 	// RetainPVCKeepAnnotation on an Agent CR (value "true") keeps the
 	// agent's workspace PVC when the Agent is deleted (S-135 retain
 	// policy). Without it, agent deletion cleans the PVC up with the
@@ -328,6 +332,7 @@ func (r *AgentReconciler) applyAgentDeploymentSpec(ctx context.Context, agent *s
 	} else {
 		deployment.Spec.Template.Spec.Volumes = nil
 	}
+	applyWorkspaceFSGroup(&deployment.Spec.Template.Spec, workspaceConfig(agent) != nil)
 	deployment.Spec.Template.Spec.Containers = []corev1.Container{container}
 	// TG-9 slice B: gate the agent workload on confirmed egress
 	// enforcement. The init-container must succeed before the agent
@@ -340,6 +345,35 @@ func (r *AgentReconciler) applyAgentDeploymentSpec(ctx context.Context, agent *s
 		deployment.Spec.Template.Spec.InitContainers = nil
 	}
 	return replicas
+}
+
+// applyWorkspaceFSGroup makes the workspace volume writable by the agent
+// runtime. A fresh volume's root directory belongs to root with mode 755,
+// and the runtime runs as agentRuntimeUID, so without an fsGroup the agent
+// cannot write to its own workspace and the runtime falls back to an
+// ephemeral directory under /tmp (issue #1171). With fsGroup set, the
+// kubelet gives the volume that group, makes it group-writable and adds the
+// group to the container's processes. OnRootMismatch skips the recursive
+// pass once the volume root already has the right group, so restarts of an
+// agent with a large workspace stay fast.
+//
+// Agents without a workspace get no fsGroup. The pod security context is
+// kept non-nil (the API server defaults it to an empty struct), so a
+// reconcile does not see a diff and update the Deployment every time.
+func applyWorkspaceFSGroup(spec *corev1.PodSpec, hasWorkspace bool) {
+	sc := spec.SecurityContext
+	if sc == nil {
+		sc = &corev1.PodSecurityContext{}
+	}
+	if hasWorkspace {
+		policy := corev1.FSGroupChangeOnRootMismatch
+		sc.FSGroup = int64Ptr(agentRuntimeUID)
+		sc.FSGroupChangePolicy = &policy
+	} else {
+		sc.FSGroup = nil
+		sc.FSGroupChangePolicy = nil
+	}
+	spec.SecurityContext = sc
 }
 
 // netpolGuardEnabled reports whether the netpol-guard init-container is
