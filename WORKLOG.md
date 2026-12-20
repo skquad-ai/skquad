@@ -4562,3 +4562,11 @@ D
 - Result: PR opened; merge after #1167.
 - Next: browser tool-call check through the gateway on the k3s test cluster still needs a browser resource, squad grant and agent permission on the test squad.
 
+## 2026-12-20 17:25 ACST — S-491 Remote agents: roadmap document
+- Objective: write down the remote agents plan agreed in discussion with Ross, so it can be picked up later. Remote agents are agents outside Skquad (first Claude Code on the owner's machine with the owner's own Claude plan) reached over the A2A protocol through a proxy agent; Skquad observes their usage and activity but does not control them. Not scheduled; needs an ADR first.
+- Files changed: docs/roadmap/roadmap-remote-agents.md (new), WORKLOG.md.
+- Commands:
+  - `scripts/check_internal_names.sh`;
+  - relative links in the new doc checked against the tree.
+- Result: both pass. Documentation only, no deploy impact.
+- Next: review. Implementation starts with the spike and an ADR when Ross schedules it.
