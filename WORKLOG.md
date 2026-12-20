@@ -4555,8 +4555,6 @@ D
 - command/test run: helm template renders; grep confirms both names in the ClusterRole.
 - result: branch sherlock/S-468-operator-rbac-browser-netpol pushed; PR pending (lab PAT lacks pull-requests write).
 
-
-
 ## 2026-12-20 17:42 ACDT — S-468: chart check for the operator's NetworkPolicy names (Claude Code)
 - Objective: #1119 shipped two squad-namespace NetworkPolicies without adding them to the operator ClusterRole's name-scoped get/delete rule. On the k3s test cluster (0.2.693, browser mode) every squad reconcile failed Forbidden on the delete and stopped before the ResourceQuota step. The chart fix is #1167; this adds the check that would have caught it, since the operator's Go tests use a fake client that doesn't enforce RBAC.
 - Files changed: scripts/check_browser_per_agent_template.sh (item 7: every `*PolicyName` constant in operator/internal/controller must be in the operator ClusterRole's name-scoped NetworkPolicy rule, in all four render modes; self-test drops one name). Branch merges the #1167 branch so it passes.
