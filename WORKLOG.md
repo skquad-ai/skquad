@@ -4688,6 +4688,17 @@ D
 - Commands: `go vet ./...`, `go test ./... -count=1` with local Postgres (all ok); gocognit ≤ 15 on the new functions; web `npx tsc --noEmit`, `npx vitest run` (170 files, 2,446 tests); globals.css braces balanced; internal names check ok.
 - Next: PR, CI, review and deploy by Sherlock, live check on the test env.
 
+## 2026-12-20 23:59 ACDT — Agent header badge follows the agent from Send to idle
+
+- objective: the live check of #1176 on web 0.2.704 (one approved message to the gpt-4.1-mini agent) showed the badge right while the reply streamed ("Running | Online" at 22 s) but wrong around it:
+  - "Idle | Offline" during the 22 s wake, because nothing re-read the agent on Send;
+  - "Running" for 15 s or more after the reply was stored, because the agent is marked idle a moment after the reply, so the single read at the reply still saw busy.
+- files changed:
+  - web/src/lib/useAgentReadOnReply.ts (moved out of the page, since Next.js pages may only export page fields): adds settle reads 3 s and 10 s after a stored reply. A newer reply or unmount cancels them.
+  - agent page: Send re-reads the agent list as well as the chat.
+  - tests: hook tests with fake timers; the send test checks the agent read.
+- command/test run: vitest 171 files, 2441 tests, 91.14% branches; tsc clean; complexity under 15; names and docs gates pass.
+
 ## 2026-12-20 23:02 ACDT — S-467: squad settings for internet hosts (Claude Code)
 - Objective: ADR-0029 D3 in the web app. The squad owner edits the hosts the squad's agents may reach, with registry presets and the control plane's warnings; a platform admin reads them. Say when the list is not in force because the platform has agent internet access off.
 - Files changed: control-plane config (SKQUAD_AGENT_EGRESS_ENABLED), squad egress handlers (new `active` field on GET/PUT) and tests; chart api-server env from `skquad.agentEgress`; check_browser_proxy_template.sh asserts it; web lib/squadEgress.ts, components/SquadHostsSection.tsx, the squad settings page (owner edits, admin reads) and tests; docs/api-design.md, docs/web-app-ux.md.

@@ -1043,6 +1043,8 @@ describe("chat thread", () => {
       ).toBe(true),
     );
     expect(env.refreshes).toContain("/agents/ag1/chat");
+    // The message wakes the agent: the header reads it again at once.
+    expect(env.refreshes).toContain("/squads/sq1/agents");
     expect(box).toHaveValue("");
   });
 

@@ -101,6 +101,7 @@ import { AttachmentThumbs } from "../../../../../components/AttachmentThumbs";
 import { MAX_MESSAGE_ATTACHMENTS, extractPastedImages, messageAttachments, validateImageFile, type UploadRef } from "../../../../../lib/uploads";
 import { apiUploadImage } from "../../../../../lib/api";
 import { agentStatus, agentWhileStreaming } from "../../../../../lib/status";
+import { useAgentReadOnReply } from "../../../../../lib/useAgentReadOnReply";
 import { resolveThinkingLevel, thinkingLevelLabel } from "../../../../../lib/thinking";
 import {
   agentFlavorOf,
@@ -968,18 +969,6 @@ function AgentProfileOverlays(props: {
   );
 }
 
-// The header's status comes from the squad's agent list, read every 30 s.
-// Read it again when a reply starts streaming and when it is stored, so the
-// badge does not say "Waking up…" after the agent answered. Returns whether
-// a reply is streaming in now.
-function useAgentReadOnReply(turns: LiveTurns, replyTick: number, refreshAgents: () => void): boolean {
-  const replyStreaming = Object.values(turns).some((t) => t.status === "live");
-  useEffect(() => {
-    if (replyStreaming || replyTick > 0) refreshAgents();
-  }, [replyStreaming, replyTick, refreshAgents]);
-  return replyStreaming;
-}
-
 export default function AgentProfilePage() {
   const params = useParams<{ id: string; agentId: string }>();
   const squadId = String(params?.id ?? "");
@@ -1144,7 +1133,11 @@ export default function AgentProfilePage() {
           thinkingLevels={modelInfo.thinkingLevels}
           thinkingBusy={thinkingBusy}
           onThinkingLevelChange={saveThinkingLevel}
-          onSent={() => chat.refresh()}
+          onSent={() => {
+            // A sent message wakes the agent: show it in the header now.
+            chat.refresh();
+            agents.refresh();
+          }}
           taskThread={taskThread}
           taskIndex={taskIndex}
           live={live}
