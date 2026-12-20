@@ -53,6 +53,11 @@ describe("parseSquadEgressView", () => {
     });
   });
 
+  it("drops an empty grant description", () => {
+    const v = parseSquadEgressView({ allow: [{ cidr: "10.0.0.0/8", description: "" }, { cidr: "10.1.0.0/16", description: 5 }] });
+    expect(v.allow).toEqual([{ cidr: "10.0.0.0/8" }, { cidr: "10.1.0.0/16" }]);
+  });
+
   it("treats a missing or odd body as empty and inactive", () => {
     expect(parseSquadEgressView(null)).toEqual({
       hosts: [],

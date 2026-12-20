@@ -45,7 +45,8 @@ function parseGrant(raw: unknown): EgressGrant | null {
   const grant: { cidr: string; except?: string[]; ports?: number[]; description?: string } = { cidr: o.cidr };
   if (Array.isArray(o.except)) grant.except = strings(o.except);
   if (Array.isArray(o.ports)) grant.ports = o.ports.filter((p): p is number => typeof p === "number");
-  if (typeof o.description === "string") grant.description = o.description;
+  // An empty description is no description (the API omits it).
+  if (typeof o.description === "string" && o.description !== "") grant.description = o.description;
   return grant;
 }
 

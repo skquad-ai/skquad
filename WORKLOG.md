@@ -4716,3 +4716,20 @@ D
 - Tests: promptcompo leader/partial/no-open-action/non-leader/roster copy; httpapi roster marks, composed prompt follows grants, squad switch and tool grants, hash changes on a grant change, `leader` on agent get/list/dashboard; web tile and header badge tests.
 - Commands: `go vet ./...`, `go test ./...` (all ok); web `npx tsc --noEmit`, `npx vitest run` (170 files, 2,449 tests), `npm run build`; globals.css braces balanced; internal names check ok.
 - Next: PR, CI, review and deploy by Sherlock (api-server + web), then a live check: grant a leader on the test env and read its effective prompt.
+
+## 2026-12-21 01:40 ACDT — S-500 Sonar: promptcompo and SquadHostsSection complexity, nullish coalescing
+- Objective: clear the 3 open SonarQube issues on main f4340d0a (quality gate ERROR). Behaviour unchanged.
+- Files changed:
+  - control-plane/internal/promptcompo/promptcompo.go (+test) (go:S3776, 17 → 14): the per-tier and composed cap checks moved to `cappedTier` and `composedCapWarnings`. They return warnings as a slice, which `Compose` appends. New table tests cover under, over the soft cap and over the hard cap, with the exact warning text and CapError fields.
+  - web/src/components/SquadHostsSection.tsx (+test) (typescript:S3776, 20 → under 15): the load error, the preset checkboxes and the Save/Discard buttons are now the components `HostsLoadError`, `PresetChecks` and `HostsActions`. Save's `aria-disabled` is the same condition, written as `canSave = dirty && !saving && !tooMany`.
+  - (typescript:S6606) the direct grants table shows `description ?? "—"`. So that an empty description still shows "—", web/src/lib/squadEgress.ts drops an empty description while parsing (+test). The API never sends one: it uses omitempty and trims. On save, a missing description and an empty one are stored the same.
+  - New component tests: "—" for a missing or empty description, "all" with no ports, and Save enabled only for a changed list (re-disabled by Discard).
+- Commands:
+  - control-plane: `go vet ./...`, `go test ./...`, `go mod tidy -diff` and gocognit.
+  - web: sonarjs eslint, `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - control-plane: all checks pass, and no non-test function in promptcompo is over 15.
+  - web: tsc clean; vitest 173 files and 2,487 tests pass. Sonarjs eslint is clean on the source files. Its hardcoded-IP findings are in test files, which sonar-project.properties indexes as tests.
+  - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
+- Next: PR, CI, review by Sherlock.

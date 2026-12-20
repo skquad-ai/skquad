@@ -627,3 +627,62 @@ func identityBlock(t *testing.T, prompt string) string {
 	}
 	return prompt[start+len(open) : end]
 }
+
+func TestCappedTier(t *testing.T) {
+	c := Caps{Soft: 2, Hard: 3}
+	for _, tc := range []struct {
+		name     string
+		tokens   int
+		wantErr  bool
+		wantWarn bool
+	}{
+		{"under soft", 2, false, false},
+		{"over soft", 3, false, true},
+		{"over hard", 4, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rendered := strings.Repeat("a", 4*tc.tokens)
+			if got := EstimateTokens(rendered); got != tc.tokens {
+				t.Fatalf("EstimateTokens = %d, want %d", got, tc.tokens)
+			}
+			tier, warnings, err := cappedTier(TierSquad, rendered, c)
+			if tc.wantErr {
+				var ce *CapError
+				if !errors.As(err, &ce) || ce.Scope != "squad" || ce.Tokens != tc.tokens || ce.Cap != 3 {
+					t.Fatalf("err = %v, want CapError{squad, %d, 3}", err, tc.tokens)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := Tier{Name: TierSquad, Content: rendered, Tokens: tc.tokens, SoftWarn: 2, HardCap: 3}
+			if tier != want {
+				t.Errorf("tier = %+v, want %+v", tier, want)
+			}
+			if (len(warnings) == 1) != tc.wantWarn || len(warnings) > 1 {
+				t.Errorf("warnings = %q, want warning %v", warnings, tc.wantWarn)
+			}
+			if tc.wantWarn && warnings[0] != "squad tier: 3 tokens exceeds soft limit 2" {
+				t.Errorf("warning = %q", warnings[0])
+			}
+		})
+	}
+}
+
+func TestComposedCapWarnings(t *testing.T) {
+	c := Caps{Soft: 10, Hard: 20}
+	if w, err := composedCapWarnings(10, c); err != nil || w != nil {
+		t.Errorf("at soft: %q, %v; want none", w, err)
+	}
+	if w, err := composedCapWarnings(11, c); err != nil || len(w) != 1 || w[0] != "composed prompt: 11 tokens exceeds soft limit 10" {
+		t.Errorf("over soft: %q, %v", w, err)
+	}
+	if _, err := composedCapWarnings(20, c); err != nil {
+		t.Errorf("at hard: %v", err)
+	}
+	var ce *CapError
+	if _, err := composedCapWarnings(21, c); !errors.As(err, &ce) || ce.Scope != "composed" || ce.Tokens != 21 || ce.Cap != 20 {
+		t.Errorf("over hard: %v, want CapError{composed, 21, 20}", err)
+	}
+}

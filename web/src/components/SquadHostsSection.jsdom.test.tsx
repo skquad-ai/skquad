@@ -74,6 +74,33 @@ describe("SquadHostsSection", () => {
     expect(await screen.findByText(/within a minute/)).toBeInTheDocument();
   });
 
+  it("shows a dash for a grant without a description and 'all' without ports", async () => {
+    const allow = [
+      { cidr: "10.2.0.0/16", description: "cache" },
+      { cidr: "10.3.0.0/16", ports: [6379] },
+      { cidr: "10.4.0.0/16", description: "" },
+    ];
+    env.apiGet.mockResolvedValue(body({ allow }));
+    render(<SquadHostsSection squadId="s1" token="tok" />);
+    await screen.findByTestId("squad-direct-grants");
+    const cells = (cidr: string) =>
+      Array.from(screen.getByText(cidr).closest("tr")!.querySelectorAll("td")).map((td) => td.textContent);
+    expect(cells("10.2.0.0/16")).toEqual(["10.2.0.0/16", "all", "cache"]);
+    expect(cells("10.3.0.0/16")).toEqual(["10.3.0.0/16", "6379", "—"]);
+    expect(cells("10.4.0.0/16")).toEqual(["10.4.0.0/16", "all", "—"]);
+  });
+
+  it("enables Save only for a changed list within the limit", async () => {
+    env.apiGet.mockResolvedValue(body({ hosts: ["a.example.com"] }));
+    render(<SquadHostsSection squadId="s1" token="tok" />);
+    const save = await screen.findByRole("button", { name: "Save" });
+    expect(save).toHaveAttribute("aria-disabled", "true");
+    await userEvent.type(list(), "\nb.example.com");
+    expect(save).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(save).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("says the list is not in force while the platform has it off", async () => {
     env.apiGet.mockResolvedValue(body({ active: false }));
     env.apiPut.mockResolvedValue(body({ hosts: ["a.example.com"], active: false, etag: "e2" }));

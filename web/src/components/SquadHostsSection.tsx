@@ -13,6 +13,7 @@ import {
   squadEgressStatus,
   togglePreset,
   writeSquadEgress,
+  type EgressPreset,
   type SquadEgressView,
 } from "../lib/squadEgress";
 
@@ -71,20 +72,7 @@ export function SquadHostsSection({ squadId, token, readOnly = false }: Props) {
 
   if (loadStatus === 404) return null;
   if (loadError) {
-    return (
-      <section data-testid="squad-hosts-section">
-        <div className="notice error" role="alert">
-          {loadStatus === 403
-            ? "Only the squad owner can see this squad's internet access."
-            : `Could not load this squad's internet access: ${loadError}`}{" "}
-          {loadStatus === 403 ? null : (
-            <button type="button" className="btn btn-sm" onClick={() => reload().catch(() => undefined)}>
-              Retry
-            </button>
-          )}
-        </div>
-      </section>
-    );
+    return <HostsLoadError status={loadStatus} message={loadError} onRetry={() => reload().catch(() => undefined)} />;
   }
   if (!view) return null;
 
@@ -133,23 +121,7 @@ export function SquadHostsSection({ squadId, token, readOnly = false }: Props) {
         </div>
       )}
       {view.presets.length > 0 ? (
-        <fieldset className="field">
-          <legend>Package registries</legend>
-          <div className="field-checks">
-            {view.presets.map((p) => (
-              <label key={p.id} className="field-checkbox" title={p.hosts.join(", ")}>
-                <input
-                  type="checkbox"
-                  checked={presetOn(p, hosts)}
-                  disabled={locked}
-                  onChange={(e) => edit(hostsToText(togglePreset(p, hosts, e.target.checked)))}
-                />
-                {p.label}
-              </label>
-            ))}
-          </div>
-          <span className="field-hint">Each adds the registry&apos;s hosts to the list below.</span>
-        </fieldset>
+        <PresetChecks presets={view.presets} hosts={hosts} disabled={locked} onChange={edit} />
       ) : null}
       <div className="field">
         <label className="field-label" htmlFor={listId}>
@@ -194,30 +166,98 @@ export function SquadHostsSection({ squadId, token, readOnly = false }: Props) {
         {note}
       </output>
       {readOnly ? <p className="field-hint">Only the squad owner can change this list.</p> : null}
-      <div className="exec-settings-actions" hidden={readOnly}>
-        <button
-          type="button"
-          className="btn btn-primary"
-          aria-disabled={!dirty || saving || tooMany ? true : undefined}
-          onClick={() => void save()}
-        >
-          {saving ? "Saving…" : "Save"}
-        </button>
-        {draft !== null ? (
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={saving}
-            onClick={() => {
-              setDraft(null);
-              setSaveError("");
-            }}
-          >
-            Discard changes
+      <HostsActions
+        hidden={readOnly}
+        canSave={dirty && !saving && !tooMany}
+        saving={saving}
+        hasDraft={draft !== null}
+        onSave={() => void save()}
+        onDiscard={() => {
+          setDraft(null);
+          setSaveError("");
+        }}
+      />
+    </section>
+  );
+}
+
+// The load failure: a 403 says only the owner can see the list; anything
+// else shows the error with a Retry.
+function HostsLoadError({ status, message, onRetry }: Readonly<{ status: number; message: string; onRetry: () => void }>) {
+  const forbidden = status === 403;
+  return (
+    <section data-testid="squad-hosts-section">
+      <div className="notice error" role="alert">
+        {forbidden
+          ? "Only the squad owner can see this squad's internet access."
+          : `Could not load this squad's internet access: ${message}`}{" "}
+        {forbidden ? null : (
+          <button type="button" className="btn btn-sm" onClick={onRetry}>
+            Retry
           </button>
-        ) : null}
+        )}
       </div>
     </section>
+  );
+}
+
+// One checkbox per package-registry preset; toggling one adds or removes
+// its hosts and hands the new list text to onChange.
+function PresetChecks({
+  presets,
+  hosts,
+  disabled,
+  onChange,
+}: Readonly<{ presets: readonly EgressPreset[]; hosts: string[]; disabled: boolean; onChange: (text: string) => void }>) {
+  return (
+    <fieldset className="field">
+      <legend>Package registries</legend>
+      <div className="field-checks">
+        {presets.map((p) => (
+          <label key={p.id} className="field-checkbox" title={p.hosts.join(", ")}>
+            <input
+              type="checkbox"
+              checked={presetOn(p, hosts)}
+              disabled={disabled}
+              onChange={(e) => onChange(hostsToText(togglePreset(p, hosts, e.target.checked)))}
+            />
+            {p.label}
+          </label>
+        ))}
+      </div>
+      <span className="field-hint">Each adds the registry&apos;s hosts to the list below.</span>
+    </fieldset>
+  );
+}
+
+// Save, and Discard while there is a draft. Save stays focusable when it
+// cannot save (aria-disabled); save() ignores the click then.
+function HostsActions({
+  hidden,
+  canSave,
+  saving,
+  hasDraft,
+  onSave,
+  onDiscard,
+}: Readonly<{
+  hidden: boolean;
+  canSave: boolean;
+  saving: boolean;
+  hasDraft: boolean;
+  onSave: () => void;
+  onDiscard: () => void;
+}>) {
+  return (
+    <div className="exec-settings-actions" hidden={hidden}>
+      <button type="button" className="btn btn-primary" aria-disabled={canSave ? undefined : true} onClick={onSave}>
+        {saving ? "Saving…" : "Save"}
+      </button>
+      {hasDraft ? (
+        <button type="button" className="btn btn-ghost" disabled={saving} onClick={onDiscard}>
+          Discard changes
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -240,7 +280,7 @@ function DirectGrants({ view }: Readonly<{ view: SquadEgressView }>) {
             <tr key={`${g.cidr}-${i}`}>
               <td className="mono">{g.cidr}</td>
               <td className="mono">{g.ports && g.ports.length > 0 ? g.ports.join(", ") : "all"}</td>
-              <td>{g.description || "—"}</td>
+              <td>{g.description ?? "—"}</td>
             </tr>
           ))}
         </tbody>

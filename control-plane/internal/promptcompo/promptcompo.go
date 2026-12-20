@@ -189,16 +189,11 @@ func Compose(platformOverride, orgPrompt, squadPrompt, agentPrompt string, f Fac
 			return Composition{}, err
 		}
 
-		toks := EstimateTokens(rendered)
-		cap := caps[name]
-		tier := Tier{Name: name, Content: rendered, Tokens: toks, SoftWarn: cap.Soft, HardCap: cap.Hard}
-		if toks > cap.Hard {
-			return Composition{}, &CapError{Scope: string(name), Tokens: toks, Cap: cap.Hard}
+		tier, warnings, err := cappedTier(name, rendered, caps[name])
+		if err != nil {
+			return Composition{}, err
 		}
-		if toks > cap.Soft {
-			composition.Warnings = append(composition.Warnings,
-				fmt.Sprintf("%s tier: %d tokens exceeds soft limit %d", name, toks, cap.Soft))
-		}
+		composition.Warnings = append(composition.Warnings, warnings...)
 
 		composition.Tiers = append(composition.Tiers, tier)
 		blocks = append(blocks, RenderBlock(string(name), string(name), rendered))
@@ -207,17 +202,42 @@ func Compose(platformOverride, orgPrompt, squadPrompt, agentPrompt string, f Fac
 	composition.Prompt = strings.Join(blocks, "\n\n")
 	composition.TotalToks = EstimateTokens(composition.Prompt)
 
-	if composed := caps[TierComposed]; composition.TotalToks > composed.Hard {
-		return Composition{}, &CapError{Scope: "composed", Tokens: composition.TotalToks, Cap: composed.Hard}
-	} else if composition.TotalToks > composed.Soft {
-		composition.Warnings = append(composition.Warnings,
-			fmt.Sprintf("composed prompt: %d tokens exceeds soft limit %d", composition.TotalToks, composed.Soft))
+	warnings, err := composedCapWarnings(composition.TotalToks, caps[TierComposed])
+	if err != nil {
+		return Composition{}, err
 	}
+	composition.Warnings = append(composition.Warnings, warnings...)
 
 	sum := sha256.Sum256([]byte(composition.Prompt))
 	composition.SHA256 = hex.EncodeToString(sum[:])
 
 	return composition, nil
+}
+
+// cappedTier measures one rendered tier against its caps: over the hard
+// cap is a CapError, over the soft cap returns the tier with a warning.
+func cappedTier(name TierName, rendered string, c Caps) (Tier, []string, error) {
+	toks := EstimateTokens(rendered)
+	if toks > c.Hard {
+		return Tier{}, nil, &CapError{Scope: string(name), Tokens: toks, Cap: c.Hard}
+	}
+	tier := Tier{Name: name, Content: rendered, Tokens: toks, SoftWarn: c.Soft, HardCap: c.Hard}
+	if toks > c.Soft {
+		return tier, []string{fmt.Sprintf("%s tier: %d tokens exceeds soft limit %d", name, toks, c.Soft)}, nil
+	}
+	return tier, nil, nil
+}
+
+// composedCapWarnings measures the whole composed prompt against its caps:
+// over the hard cap is a CapError, over the soft cap a warning.
+func composedCapWarnings(toks int, c Caps) ([]string, error) {
+	if toks > c.Hard {
+		return nil, &CapError{Scope: "composed", Tokens: toks, Cap: c.Hard}
+	}
+	if toks > c.Soft {
+		return []string{fmt.Sprintf("composed prompt: %d tokens exceeds soft limit %d", toks, c.Soft)}, nil
+	}
+	return nil, nil
 }
 
 // renderTierContent renders a single tier's template, enforcing that
