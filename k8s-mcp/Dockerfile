@@ -14,7 +14,9 @@ RUN go mod download
 # file, credentials) can reach the build layers.
 COPY cmd ./cmd
 COPY internal ./internal
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/skquad-k8s-mcp ./cmd/k8s-mcp
+ENV CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH
+RUN go build -trimpath -ldflags="-s -w" \
+      -o /out/skquad-k8s-mcp ./cmd/k8s-mcp
 
 # Hardened minimal runtime (mirrors tool-gateway: minimal image, no shell,
 # read-only rootfs enforced at the pod securityContext).

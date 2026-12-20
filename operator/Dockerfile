@@ -8,7 +8,9 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/skquad-operator ./cmd/manager
+ENV CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH
+RUN go build -trimpath -ldflags="-s -w" \
+      -o /out/skquad-operator ./cmd/manager
 
 FROM alpine:3.25
 # S-441: take the Alpine security fixes published since the base image was

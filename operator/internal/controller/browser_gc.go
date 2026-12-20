@@ -60,11 +60,30 @@ func (g *OrphanBrowserGC) Sweep(ctx context.Context) (int, error) {
 	selector := client.MatchingLabels{LabelBrowserMode: browserModePerAgent, labelManagedBy: managedBy}
 
 	orphans := map[types.NamespacedName]struct{}{}
-	// Deployments are listed cluster-wide (the operator holds list on
-	// them) and kept only in scope.
+	listServicesIn, err := g.sweepDeployments(ctx, selector, expected, scope, orphans)
+	if err != nil {
+		return 0, err
+	}
+	if err := g.sweepServices(ctx, selector, expected, sortedKeys(listServicesIn), orphans); err != nil {
+		return 0, err
+	}
+	for key := range orphans {
+		if err := deleteBrowserObjects(ctx, g.Client, key.Namespace, key.Name); err != nil {
+			return 0, err
+		}
+	}
+	return len(orphans), nil
+}
+
+// sweepDeployments collects the orphaned browser Deployments in scope and
+// returns the namespaces whose Services the sweep lists: the browser
+// namespace, each in-scope namespace holding a browser Deployment, and in
+// squad mode every namespace in scope. Deployments are listed
+// cluster-wide (the operator holds list on them) and kept only in scope.
+func (g *OrphanBrowserGC) sweepDeployments(ctx context.Context, selector client.MatchingLabels, expected map[string]string, scope map[string]bool, orphans map[types.NamespacedName]struct{}) (map[string]bool, error) {
 	var deps appsv1.DeploymentList
 	if err := g.List(ctx, &deps, selector); err != nil {
-		return 0, fmt.Errorf("list browser deployments: %w", err)
+		return nil, fmt.Errorf("list browser deployments: %w", err)
 	}
 	listServicesIn := map[string]bool{g.Namespace: true}
 	for i := range deps.Items {
@@ -80,25 +99,27 @@ func (g *OrphanBrowserGC) Sweep(ctx context.Context) (int, error) {
 			listServicesIn[ns] = true
 		}
 	}
-	for _, ns := range sortedKeys(listServicesIn) {
+	return listServicesIn, nil
+}
+
+// sweepServices collects the orphaned browser Services in each namespace.
+// A namespace the operator may not list Services in is skipped, except
+// the browser namespace, where that is an error.
+func (g *OrphanBrowserGC) sweepServices(ctx context.Context, selector client.MatchingLabels, expected map[string]string, namespaces []string, orphans map[types.NamespacedName]struct{}) error {
+	for _, ns := range namespaces {
 		var svcs corev1.ServiceList
 		err := g.List(ctx, &svcs, client.InNamespace(ns), selector)
 		if err != nil && apierrors.IsForbidden(err) && ns != g.Namespace {
 			continue
 		}
 		if err != nil {
-			return 0, fmt.Errorf("list browser services in %s: %w", ns, err)
+			return fmt.Errorf("list browser services in %s: %w", ns, err)
 		}
 		for i := range svcs.Items {
 			g.collectOrphan(orphans, expected, &svcs.Items[i].ObjectMeta)
 		}
 	}
-	for key := range orphans {
-		if err := deleteBrowserObjects(ctx, g.Client, key.Namespace, key.Name); err != nil {
-			return 0, err
-		}
-	}
-	return len(orphans), nil
+	return nil
 }
 
 // expectedNamespaces maps each live agent id to the namespace its browser

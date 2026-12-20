@@ -678,40 +678,15 @@ func (s *Server) buildPolicySnapshot(ctx context.Context, agentID string) (*poli
 	if err != nil {
 		return nil, err
 	}
-	snap := &policySnapshot{
-		AgentID: agent.ID,
-		Grants:  []policyGrant{},
-	}
-	if agent.SquadID != "" {
-		squad, err := s.store.GetSquad(ctx, agent.SquadID)
-		switch {
-		case err == nil && squad != nil:
-			snap.SquadNamespace = squadWorkloadNamespace(squad)
-		case err != nil && !isNotFound(err):
-			return nil, err
-		}
-	}
-	identity, err := s.store.GetAgentIdentity(ctx, agent.ID)
-	switch {
-	case err == nil && identity != nil:
-		snap.CredentialHash = identity.CredentialHash
-		snap.Generation = identity.Generation
-	case err != nil && !isNotFound(err):
+	snap := &policySnapshot{AgentID: agent.ID}
+	if snap.SquadNamespace, err = s.snapshotSquadNamespace(ctx, agent.SquadID); err != nil {
 		return nil, err
 	}
-	perms, err := s.store.ListAgentPermissions(ctx, agent.ID)
-	if err != nil {
+	if err := s.snapshotIdentity(ctx, snap); err != nil {
 		return nil, err
 	}
-	gate := platformGrantGate{s: s}
-	for _, perm := range perms {
-		resource, err := s.liveGrantResource(ctx, gate, perm)
-		if err != nil {
-			return nil, err
-		}
-		if resource != nil {
-			snap.Grants = append(snap.Grants, newPolicyGrant(perm, resource))
-		}
+	if snap.Grants, err = s.livePolicyGrants(ctx, agent.ID); err != nil {
+		return nil, err
 	}
 	if hasGitGrant(snap.Grants) {
 		gated, err := s.gitGatedRepos(ctx)
@@ -721,6 +696,57 @@ func (s *Server) buildPolicySnapshot(ctx context.Context, agentID string) (*poli
 		snap.GitGatedRepos = gated
 	}
 	return snap, nil
+}
+
+// snapshotSquadNamespace is the workload namespace of the agent's squad,
+// or "" when the agent has no squad or the squad is gone.
+func (s *Server) snapshotSquadNamespace(ctx context.Context, squadID string) (string, error) {
+	if squadID == "" {
+		return "", nil
+	}
+	squad, err := s.store.GetSquad(ctx, squadID)
+	switch {
+	case err == nil && squad != nil:
+		return squadWorkloadNamespace(squad), nil
+	case err != nil && !isNotFound(err):
+		return "", err
+	}
+	return "", nil
+}
+
+// snapshotIdentity copies the agent's credential hash and generation into
+// the snapshot; an agent with no identity yet leaves both empty.
+func (s *Server) snapshotIdentity(ctx context.Context, snap *policySnapshot) error {
+	identity, err := s.store.GetAgentIdentity(ctx, snap.AgentID)
+	switch {
+	case err == nil && identity != nil:
+		snap.CredentialHash = identity.CredentialHash
+		snap.Generation = identity.Generation
+	case err != nil && !isNotFound(err):
+		return err
+	}
+	return nil
+}
+
+// livePolicyGrants is the agent's grants whose resource is live; never
+// nil, so the snapshot encodes an empty list as [].
+func (s *Server) livePolicyGrants(ctx context.Context, agentID string) ([]policyGrant, error) {
+	perms, err := s.store.ListAgentPermissions(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	grants := []policyGrant{}
+	gate := platformGrantGate{s: s}
+	for _, perm := range perms {
+		resource, err := s.liveGrantResource(ctx, gate, perm)
+		if err != nil {
+			return nil, err
+		}
+		if resource != nil {
+			grants = append(grants, newPolicyGrant(perm, resource))
+		}
+	}
+	return grants, nil
 }
 
 func hasGitGrant(grants []policyGrant) bool {

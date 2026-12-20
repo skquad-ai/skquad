@@ -93,6 +93,34 @@ func TestBrowserConfigValidateSquadModeNeedsResources(t *testing.T) {
 	}
 }
 
+func TestDeclaresCPUAndMemory(t *testing.T) {
+	t.Parallel()
+	full := func() corev1.ResourceRequirements { return brSquadConfig().Resources }
+	if !declaresCPUAndMemory(full()) {
+		t.Fatal("cpu and memory in requests and limits: want true")
+	}
+	if declaresCPUAndMemory(corev1.ResourceRequirements{}) {
+		t.Error("empty requirements: want false")
+	}
+	for _, list := range []string{"requests", "limits"} {
+		for _, name := range []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory} {
+			res := full()
+			target := res.Requests
+			if list == "limits" {
+				target = res.Limits
+			}
+			delete(target, name)
+			if declaresCPUAndMemory(res) {
+				t.Errorf("no %s %s: want false", name, list)
+			}
+			target[name] = resource.MustParse("0")
+			if declaresCPUAndMemory(res) {
+				t.Errorf("zero %s %s: want false", name, list)
+			}
+		}
+	}
+}
+
 func TestBrowserConfigFromEnvNamespaceMode(t *testing.T) {
 	t.Parallel()
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
