@@ -213,6 +213,13 @@ rules:
       - allow-skquad-platform-egress
       - allow-granted-egress
       - allow-http-proxy-egress
+      # S-468 (#1119): the squad reconciler removes the browser policies
+      # when the mode flips back to browser (and browser-mode leftovers in
+      # the browser namespace in squad mode). Without these names every
+      # squad reconcile fails Forbidden in browser mode — the create verb
+      # above is unscoped, so the policies get created but never removed.
+      - allow-browser-ingress
+      - allow-browser-proxy-egress
   - apiGroups:
       - ""
     resources:

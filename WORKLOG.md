@@ -4540,3 +4540,10 @@ D
   - the threat model says RoleBinding create is not name-scoped;
   - the runbook covers the cache window right after a mode switch.
 - Next: PR, review, then PR 4 (the drill, which must expect that cache window; then enforce, and the default flips to squad). Agent egress stays off until S-485.
+
+## 2026-12-20 18:10 ACDT — S-468 hotfix: operator RBAC for the browser NetworkPolicy names (Sherlock)
+
+- objective: live deploy check of #1119 (eb2c0661, deployed as train 0.2.693) found every squad reconcile failing in browser mode: `networkpolicies "allow-browser-ingress" is forbidden: cannot delete ... in namespace <every squad ns>`. ensureBrowserIngressNetworkPolicy deletes the policy when mode=browser, but the operator's netpol get/delete rule is resourceNames-scoped and lists only the five base policies; the browser names were never added. The ensureers loop aborts before ensureOperatorBrowserRBAC and ensureResourceQuota.
+- files changed: charts/skquad/templates/operator-rbac.yaml — added allow-browser-ingress and allow-browser-proxy-egress to the name-scoped get/patch/update/delete rule (same pattern as #1118 adding allow-http-proxy-egress).
+- command/test run: helm template renders; grep confirms both names in the ClusterRole.
+- result: branch sherlock/S-468-operator-rbac-browser-netpol pushed; PR pending (lab PAT lacks pull-requests write).
