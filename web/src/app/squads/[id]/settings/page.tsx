@@ -11,6 +11,7 @@ import { ConfirmDialog } from "../../../../components/ConfirmDialog";
 import { EmptyState } from "../../../../components/EmptyState";
 import { SquadContextSection } from "../../../../components/SquadContextSection";
 import { SquadAccessGrantsPanel } from "../../../../components/SquadAccessGrantsPanel";
+import { SquadHostsSection } from "../../../../components/SquadHostsSection";
 import { SettingsNav, SettingsSaveBar, SettingsSection, UnitInput, type SettingsNavSection } from "../../../../components/SettingsLayout";
 import { useApi } from "../../../../lib/useApi";
 import { useAuth } from "../../../../lib/auth";
@@ -119,6 +120,21 @@ export default function SquadSettingsPage() {
               </SettingsSection>
             ) : null}
 
+            {/* ADR-0029: the public hosts the squad's agents may reach.
+                The owner edits; a platform admin reads (GET is owner or
+                admin, PUT owner-only). */}
+            {canManage && token ? (
+              <SettingsSection
+                id="squad-internet"
+                title="Internet access"
+                hint="Public hosts the squad's agents may reach."
+              >
+                <div className="settings-card settings-card-pad settings-embedded">
+                  <SquadHostsSection squadId={squadId} token={token} readOnly={!isOwner} />
+                </div>
+              </SettingsSection>
+            ) : null}
+
             {/* T-12: the Squad Context tab was merged into Settings. Its
                 content (mission + squad-context editor, effective-prompt
                 preview, revision history) renders here as a section,
@@ -194,6 +210,7 @@ function squadSettingsSections(canManage: boolean, isOwner: boolean): SettingsNa
         ]
       : []),
     ...(isOwner ? [{ id: "squad-access", label: "Access grants" }] : []),
+    ...(canManage ? [{ id: "squad-internet", label: "Internet access" }] : []),
     { id: "squad-context", label: "Squad context" },
     { id: "squad-danger", label: "Danger zone", danger: true },
   ];

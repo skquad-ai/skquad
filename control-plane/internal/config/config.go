@@ -177,6 +177,13 @@ type Config struct {
 	// the web keeps polling. SKQUAD_CHAT_STREAMING (default false).
 	ChatStreaming bool
 
+	// AgentEgressEnabled (ADR-0029) mirrors the chart's agentEgress.enabled:
+	// whether agents reach their squad's hosts through the shared proxy.
+	// It only tells the squad egress API to report whether the host list
+	// is in force; the operator does the enforcing.
+	// SKQUAD_AGENT_EGRESS_ENABLED (default false).
+	AgentEgressEnabled bool
+
 	// Behaviour
 	DefaultIdleTimeout        time.Duration
 	ReaperInterval            time.Duration // how often the execution reaper runs
@@ -321,6 +328,7 @@ func load(checkAuth bool) (*Config, error) {
 		MemoryEmbedderURL:         os.Getenv("SKQUAD_MEMORY_EMBEDDER_URL"),
 		ToolEventsEnabled:         envBool("SKQUAD_TOOL_EVENTS_ENABLED", true),
 		ChatStreaming:             envBool("SKQUAD_CHAT_STREAMING", false),
+		AgentEgressEnabled:        envBool("SKQUAD_AGENT_EGRESS_ENABLED", false),
 		ToolEventsExecFailClosed:  envBool("SKQUAD_TOOL_EVENTS_EXEC_FAIL_CLOSED", true),
 		DefaultIdleTimeout:        envDuration("SKQUAD_DEFAULT_IDLE_TIMEOUT", 15*time.Minute),
 		ReaperInterval:            envSeconds("SKQUAD_REAPER_INTERVAL_SECONDS", 30),

@@ -24,13 +24,16 @@ type toolsViewEnv struct {
 
 // newToolsViewEnv seeds a squad + agent owned by authUser in OIDC mode so
 // the owner / other-user / unauthenticated paths are all real.
-func newToolsViewEnv(t *testing.T, gatewayURL string) toolsViewEnv {
+func newToolsViewEnv(t *testing.T, gatewayURL string, opts ...func(*config.Config)) toolsViewEnv {
 	t.Helper()
 	cfg := testConfig()
 	cfg.AuthMode = config.AuthOIDC
 	cfg.ToolGatewayURL = gatewayURL
 	cfg.WebFetchViaGateway = true
 	cfg.OIDCAdminGroups = []string{platformAdminGroup}
+	for _, opt := range opts {
+		opt(cfg)
+	}
 	store := storage.NewMemoryStore()
 	handler := NewWithOIDCAuthenticator(cfg, store, headerOIDC{
 		authUser:       {Email: "owner@example.com", Name: "Owner"},

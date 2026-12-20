@@ -13,7 +13,9 @@ package httpapi
 // (a content host, a stored public grant) do not block the write and come
 // back in "warnings". The ETag covers the canonical settings and is sent
 // as the header and the body field "etag" (the web OIDC proxy drops other
-// response headers).
+// response headers). "active" says whether the platform runs agent egress
+// (agentEgress.enabled): when false, the hosts are stored but no agent
+// reaches them yet.
 //
 // The settings live in the squad's operating model under "egress" and
 // reach the Squad resource with the rest of it. PATCH /squads/{id} keeps
@@ -37,6 +39,7 @@ type squadEgressView struct {
 	Allow    []domain.EgressGrant  `json:"allow"`
 	Warnings []string              `json:"warnings"`
 	Presets  []domain.EgressPreset `json:"presets"`
+	Active   bool                  `json:"active"`
 	ETag     string                `json:"etag"`
 }
 
@@ -51,7 +54,7 @@ func (s *Server) getSquadEgress(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "the squad's stored egress settings cannot be read")
 		return
 	}
-	writeSquadEgressView(w, squad.ID, egress, nil)
+	s.writeSquadEgressView(w, squad.ID, egress, nil)
 }
 
 // PUT /api/v1/squads/{squadID}/egress. Order of checks: auth → If-Match
@@ -89,7 +92,7 @@ func (s *Server) setSquadEgress(w http.ResponseWriter, r *http.Request) {
 	}
 	if domain.SquadEgressETag(next) == etag {
 		// Nothing to change: no write, no audit entry.
-		writeSquadEgressView(w, squad.ID, current, warnings)
+		s.writeSquadEgressView(w, squad.ID, current, warnings)
 		return
 	}
 	added, removed := diffEgressHosts(current.Hosts, next.Hosts)
@@ -107,7 +110,7 @@ func (s *Server) setSquadEgress(w http.ResponseWriter, r *http.Request) {
 		writeStorageError(w, err)
 		return
 	}
-	writeSquadEgressView(w, squad.ID, next, warnings)
+	s.writeSquadEgressView(w, squad.ID, next, warnings)
 }
 
 func writeSquadEgressPreconditionFailed(w http.ResponseWriter) {
@@ -132,7 +135,7 @@ func diffEgressHosts(current, next []string) (added, removed []string) {
 	return added, removed
 }
 
-func writeSquadEgressView(w http.ResponseWriter, squadID string, egress domain.SquadEgress, warnings []string) {
+func (s *Server) writeSquadEgressView(w http.ResponseWriter, squadID string, egress domain.SquadEgress, warnings []string) {
 	egress = domain.CanonicalSquadEgress(egress)
 	if warnings == nil {
 		warnings = domain.SquadEgressWarnings(egress)
@@ -145,6 +148,7 @@ func writeSquadEgressView(w http.ResponseWriter, squadID string, egress domain.S
 		Allow:    egress.Allow,
 		Warnings: warnings,
 		Presets:  domain.EgressPresets,
+		Active:   s.cfg.AgentEgressEnabled,
 		ETag:     etag,
 	})
 }

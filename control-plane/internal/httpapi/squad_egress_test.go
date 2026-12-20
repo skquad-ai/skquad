@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/skquad-ai/skquad/control-plane/internal/config"
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
 )
 
@@ -74,6 +75,18 @@ func TestSquadEgressDefaultIsEmpty(t *testing.T) {
 		ids = append(ids, p.ID)
 	}
 	require.Equal(t, []string{"npm", "pypi", "go", "crates"}, ids)
+	require.False(t, v.Active, "agent egress is off unless the platform turns it on")
+}
+
+func TestSquadEgressActiveFollowsPlatform(t *testing.T) {
+	t.Parallel()
+	e := newToolsViewEnv(t, "http://gw", func(c *config.Config) { c.AgentEgressEnabled = true })
+	require.True(t, getSquadEgress(t, e.handler, authUser, e.squadID).Active)
+	rec := putSquadEgress(t, e.handler, e.squadID, map[string]any{"hosts": []string{"registry.npmjs.org"}, "allow": []any{}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var v squadEgressView
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &v))
+	require.True(t, v.Active)
 }
 
 func TestSquadEgressSetHostsAndGrants(t *testing.T) {

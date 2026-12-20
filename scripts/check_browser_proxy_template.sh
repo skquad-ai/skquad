@@ -431,6 +431,12 @@ if pi:
         errs.append("agent egress: proxy ingress lacks the rule for agent pods in squad namespaces")
     if in_squads and not seen_squad_browsers:
         errs.append("squad mode: proxy ingress lacks the rule for browser pods in squad namespaces")
+# Agent egress: the api-server reports whether it runs (the squad egress
+# API's "active"), from the same switch.
+cp = one("Deployment", suffix="-api-server")
+cp_egress = env_of(cp).get("SKQUAD_AGENT_EGRESS_ENABLED") if cp else None
+if cp_egress != ("true" if agents else "false"):
+    errs.append(f"api-server SKQUAD_AGENT_EGRESS_ENABLED = {cp_egress!r}, want {'true' if agents else 'false'}")
 # Agent egress: the operator points agents at the proxy only when on.
 AGENT_ENV = ["SKQUAD_AGENT_EGRESS_PROXY_URL", "SKQUAD_AGENT_EGRESS_PROXY_NAMESPACE", "SKQUAD_AGENT_EGRESS_PROXY_POD_LABELS"]
 if not agents:

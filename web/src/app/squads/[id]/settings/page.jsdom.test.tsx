@@ -35,6 +35,15 @@ vi.mock("../../../../components/SquadContextSection", () => ({
   SquadContextSection: () => <div>squad-context-section</div>,
 }));
 
+// ADR-0029: the internet-access section has its own suite
+// (components/SquadHostsSection.jsdom.test.tsx); the stub shows whether
+// the page renders it and whether read-only.
+vi.mock("../../../../components/SquadHostsSection", () => ({
+  SquadHostsSection: ({ readOnly }: { readOnly?: boolean }) => (
+    <div data-testid="squad-hosts-stub">{readOnly ? "hosts read-only" : "hosts editable"}</div>
+  ),
+}));
+
 vi.mock("../../../../lib/auth", () => ({
   useAuth: () => ({ user: env.user, token: "tok", mode: "token", logout: vi.fn() }),
 }));
@@ -227,6 +236,28 @@ describe("SquadSettingsPage board policy", () => {
     expect(screen.getByRole("button", { name: "Save board policy" })).toBeInTheDocument();
     // And the admin path fetched the all-squads list.
     expect(env.adminFetch).toBe(true);
+  });
+});
+
+describe("SquadSettingsPage internet access (ADR-0029)", () => {
+  it("the owner edits the squad's hosts", () => {
+    render(<SquadSettingsPage />);
+    expect(screen.getByTestId("squad-hosts-stub")).toHaveTextContent("hosts editable");
+    expect(screen.getByRole("link", { name: "Internet access" })).toBeInTheDocument();
+  });
+
+  it("a platform admin who does not own the squad reads them", () => {
+    env.user = { id: "admin-1", role: "platform_admin" };
+    env.squads = [{ id: "sq1", name: "Test Squad", owner_id: "someone-else" }];
+    render(<SquadSettingsPage />);
+    expect(screen.getByTestId("squad-hosts-stub")).toHaveTextContent("hosts read-only");
+  });
+
+  it("anyone else does not see them", () => {
+    env.squads = [{ id: "sq1", name: "Alpha", owner_id: "u2" }];
+    render(<SquadSettingsPage />);
+    expect(screen.queryByTestId("squad-hosts-stub")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Internet access" })).toBeNull();
   });
 });
 

@@ -102,7 +102,28 @@ A squad has four tabs:
 - **Settings:** squad context, the board policy (leader capabilities per
   agent, daily reopen and unblock caps;
   [ADR-0016](adr/0016-agent-driven-board-transitions.md)), access grants for
-  other users, and the danger zone.
+  other users, internet access, and the danger zone.
+
+**Internet access** ([ADR-0029](adr/0029-agent-egress-proxy.md)) is the list
+of public hosts the squad's agents may reach through the platform's proxy:
+the programs an agent runs in its workspace (package managers, git, curl).
+The web fetch and browser tools are set up separately. The owner edits one
+host per line (an exact name, or `*.example.com` for every subdomain), and
+ticks presets for the npm, PyPI, Go and crates.io registries, each of which
+adds that registry's hosts. Up to 100 hosts. The control plane checks every
+entry. Content hosts such as `github.com` are allowed but carry a warning,
+which is shown in plain words under the list. The squad's direct network
+grants are listed read-only, and saving the host list leaves them as they
+are. Saving tells the owner what happens next:
+- the list is in force within a minute;
+- the agents restart once (when the list goes from empty to not empty, or
+  back);
+- or, while the platform has agent internet access off, the list is saved
+  but not in force yet. A notice above the list says so too.
+
+A platform admin sees the section read-only; a squad owner's edits use the
+version they read, and if someone else saved first the latest version is
+loaded and the edits are kept.
 
 The squad's layer of the layered prompt is edited at `/squads/{id}/prompt`
 ([ADR-0011](adr/0011-layered-prompt-system.md)).
