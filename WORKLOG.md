@@ -4547,3 +4547,10 @@ D
 - files changed: charts/skquad/templates/operator-rbac.yaml — added allow-browser-ingress and allow-browser-proxy-egress to the name-scoped get/patch/update/delete rule (same pattern as #1118 adding allow-http-proxy-egress).
 - command/test run: helm template renders; grep confirms both names in the ClusterRole.
 - result: branch sherlock/S-468-operator-rbac-browser-netpol pushed; PR pending (lab PAT lacks pull-requests write).
+
+## 2026-12-20 17:42 ACDT — S-468: chart check for the operator's NetworkPolicy names (Claude Code)
+- Objective: #1119 shipped two squad-namespace NetworkPolicies without adding them to the operator ClusterRole's name-scoped get/delete rule. On the k3s test cluster (0.2.693, browser mode) every squad reconcile failed Forbidden on the delete and stopped before the ResourceQuota step. The chart fix is #1167; this adds the check that would have caught it, since the operator's Go tests use a fake client that doesn't enforce RBAC.
+- Files changed: scripts/check_browser_per_agent_template.sh (item 7: every `*PolicyName` constant in operator/internal/controller must be in the operator ClusterRole's name-scoped NetworkPolicy rule, in all four render modes; self-test drops one name). Branch merges the #1167 branch so it passes.
+- Commands: `bash scripts/check_browser_per_agent_template.sh` — on main alone it fails with both browser names missing; with #1167 merged in, all assertions pass.
+- Result: PR opened; merge after #1167.
+- Next: browser tool-call check through the gateway on the k3s test cluster still needs a browser resource, squad grant and agent permission on the test squad.
