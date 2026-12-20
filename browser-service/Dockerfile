@@ -92,13 +92,18 @@ COPY --from=build /app/dist ./dist
 #    Chromium and exits instead of sitting out the grace period. tini holds
 #    the container env (BROWSER_INTERNAL_TOKEN included) for the pod's
 #    lifetime, so it gets the same execute-only treatment as node.
+#
+# 6. Per-arch Chromium dir (arm64 publishing, post-#1113 fix): Playwright
+#    names it chrome-linux64 on amd64 and chrome-linux-arm64 on arm64, so
+#    both are matched. If neither exists chrome_dir is empty and the
+#    test -x below fails the build — no silent bad image.
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends tini \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/yarn \
               /usr/bin/npm /usr/bin/npx /usr/bin/yarn /usr/bin/yarnpkg /root/.npm \
-    && chrome_dir="$(ls -d /ms-playwright/chromium-*/chrome-linux64 | head -n 1)" \
+    && chrome_dir="$(ls -d /ms-playwright/chromium-*/chrome-linux64 /ms-playwright/chromium-*/chrome-linux-arm64 2>/dev/null | head -n 1)" \
     && ln -sf "$chrome_dir/chrome" /usr/local/bin/chromium \
     && test -x /usr/local/bin/chromium \
     && { usermod -u 1000 pwuser && groupmod -g 1000 pwuser || true; } \
