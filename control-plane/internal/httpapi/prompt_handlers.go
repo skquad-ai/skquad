@@ -257,7 +257,7 @@ func (s *Server) composePromptForAgent(ctx context.Context, agent *domain.Agent)
 	if err != nil {
 		return promptcompo.Composition{}, err
 	}
-	roster := buildSquadRoster(squadAgents)
+	roster := buildSquadRoster(squadAgents, agent.ID)
 	granted, err := s.currentAgentResources(ctx, agent.ID)
 	if err != nil {
 		return promptcompo.Composition{}, err
@@ -285,6 +285,7 @@ func (s *Server) composePromptForAgent(ctx context.Context, agent *domain.Agent)
 	toolCatalog := mergeToolCatalog(renderEnabledTools(tools), gatewayTools)
 	facts := promptcompo.Facts{
 		AgentName:   agent.Name,
+		AgentID:     agent.ID,
 		AgentRole:   agent.Role,
 		SquadName:   squad.Name,
 		SquadRoster: roster,
@@ -312,11 +313,17 @@ func (s *Server) composePromptForAgent(ctx context.Context, agent *domain.Agent)
 	return promptcompo.Compose("", orgPrompt, squadTier, agent.SystemPrompt, facts)
 }
 
-// buildSquadRoster renders "Name (Role)" lines for every squad member,
-// omitting the role suffix when a member has none.
-func buildSquadRoster(squadAgents []*domain.Agent) []string {
+// buildSquadRoster renders "Name (Role)" lines for the agent's squad-mates,
+// omitting the role suffix when a member has none. The agent itself is left
+// out: the prompt calls these lines "your squad-mates", and listing the
+// agent there made it treat its own name as someone else's. Its own name
+// and id are in the identity block instead.
+func buildSquadRoster(squadAgents []*domain.Agent, selfID string) []string {
 	roster := make([]string, 0, len(squadAgents))
 	for _, member := range squadAgents {
+		if member.ID == selfID {
+			continue
+		}
 		if strings.TrimSpace(member.Role) != "" {
 			roster = append(roster, member.Name+" ("+member.Role+")")
 		} else {

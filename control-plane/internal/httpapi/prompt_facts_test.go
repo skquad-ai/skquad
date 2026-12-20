@@ -211,9 +211,32 @@ func TestComposePromptSquadSection(t *testing.T) {
 
 	platform := composedPlatformTier(t, s, agent)
 	require.Contains(t, platform, "YOUR SQUAD")
-	require.Contains(t, platform, "You belong to squad facts-squad. Your squad-mates are:")
-	require.Contains(t, platform, "facts-agent (worker); watson (investigator)")
+	require.Contains(t, platform, "You belong to squad facts-squad. Your squad-mates (not you) are:")
+	require.Contains(t, platform, "\nwatson (investigator)\n")
+	require.NotContains(t, platform, "facts-agent (worker)", "the agent must not be listed as its own squad-mate")
 	require.Contains(t, platform, "`send_message` reaches these squad-mates only.")
+}
+
+// A one-agent squad: no squad-mates, and the identity block names the agent.
+func TestComposePromptIdentityAloneInSquad(t *testing.T) {
+	s, _, agent := factTestSetup(t)
+	comp, err := s.composePromptForAgent(context.Background(), agent)
+	require.NoError(t, err)
+
+	require.Contains(t, comp.Prompt, "Your squad-mates (not you) are:\n\n\n\nThe roster above is live")
+	require.Contains(t, comp.Prompt, `<skquad_identity trust="platform">`)
+	require.Contains(t, comp.Prompt, "Your name is facts-agent and your agent ID is "+agent.ID+".")
+	require.Contains(t, comp.Prompt, "Your role is worker.")
+	require.Contains(t, comp.Prompt, "When anyone refers to facts-agent or to agent "+agent.ID+", they mean you.")
+}
+
+func TestBuildSquadRosterSkipsSelf(t *testing.T) {
+	agents := []*domain.Agent{
+		{ID: "a-1", Name: "mark", Role: "Marketing Leader"},
+		{ID: "a-2", Name: "watson"},
+	}
+	require.Equal(t, []string{"watson"}, buildSquadRoster(agents, "a-1"))
+	require.Empty(t, buildSquadRoster(agents[:1], "a-1"))
 }
 
 func TestComposePromptOwnerRendered(t *testing.T) {

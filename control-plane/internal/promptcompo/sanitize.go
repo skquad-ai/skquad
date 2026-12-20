@@ -83,3 +83,49 @@ func ContainsOnlyPrintable(text string) bool {
 func BlockTagFor(name TierName) string {
 	return "skquad_" + strings.ToLower(string(name))
 }
+
+// neutralizeFact defuses reserved block delimiters in a user-supplied fact
+// value (an agent or squad name, a role, a resource description) that is
+// rendered into platform-authored text, where a forged "</skquad_platform>"
+// would otherwise close the platform block. The "<" of each delimiter is
+// dropped; values without one are returned unchanged.
+func neutralizeFact(value string) string {
+	normalized := norm.NFKC.String(value)
+	if !reservedPattern.MatchString(normalized) {
+		return value
+	}
+	return reservedPattern.ReplaceAllStringFunc(normalized, func(m string) string {
+		return strings.TrimPrefix(m, "<")
+	})
+}
+
+func neutralizeFacts(f Facts) Facts {
+	list := func(values []string) []string {
+		if values == nil {
+			return nil
+		}
+		out := make([]string, len(values))
+		for i, v := range values {
+			out[i] = neutralizeFact(v)
+		}
+		return out
+	}
+	f.AgentName = neutralizeFact(f.AgentName)
+	f.AgentID = neutralizeFact(f.AgentID)
+	f.AgentRole = neutralizeFact(f.AgentRole)
+	f.SquadName = neutralizeFact(f.SquadName)
+	f.SquadRoster = list(f.SquadRoster)
+	f.Resources = list(f.Resources)
+	f.Workspace = neutralizeFact(f.Workspace)
+	f.PlatformVer = neutralizeFact(f.PlatformVer)
+	f.Tools = list(f.Tools)
+	f.ModelDisplay = neutralizeFact(f.ModelDisplay)
+	f.ModelName = neutralizeFact(f.ModelName)
+	f.ModelProvider = neutralizeFact(f.ModelProvider)
+	f.ModelContextWindow = neutralizeFact(f.ModelContextWindow)
+	f.ModelSupportsTools = neutralizeFact(f.ModelSupportsTools)
+	f.ModelFallback = neutralizeFact(f.ModelFallback)
+	f.Owner = neutralizeFact(f.Owner)
+	f.SquadOwner = neutralizeFact(f.SquadOwner)
+	return f
+}

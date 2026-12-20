@@ -4662,3 +4662,16 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
   - Docker: the operator build stage builds, with amd64 and CGO_ENABLED=0.
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-21 00:06 ACST — S-496 prompt: agents know their own name and id
+- Objective: a one-agent squad's agent named Mark said "Mark, the Marketing Leader" was its squad-mate. The composed prompt never stated the agent's own name or id, and the platform prompt's "Your squad-mates are" roster listed every agent in the squad, the agent itself included.
+- Files changed:
+  - control-plane/internal/promptcompo/promptcompo.go: new `AgentID` fact and `{{agent.id}}` variable. A platform-trust `<skquad_identity>` block goes just before the agent tier, even when the agent tier is empty: "Your name is <name> and your agent ID is <id>", the role and squad, and that the roster lists the other agents, never it. The block is not a tier, so the tier list and per-tier caps are unchanged.
+  - control-plane/internal/promptcompo/sanitize.go: `neutralizeFacts` drops the `<` of reserved delimiters in fact values rendered into platform-written text (the platform tier and the identity block). Before this, a free-text agent name in `{{squad.roster}}` could close the platform block.
+  - control-plane/internal/promptcompo/platform_prompt.md: "Your squad-mates (not you) are", an empty roster means the squad's only agent, and `<skquad_identity>` counts as trusted text. This adds 55 bytes (about 14 tokens) to the platform tier.
+  - control-plane/internal/httpapi/prompt_handlers.go: `buildSquadRoster` skips the agent itself; `AgentID` is filled in.
+  - Tests: composer (identity placement and text, empty agent tier, no agent, empty roster, forged names, fullwidth delimiters, every Facts field neutralized), handler (one-agent squad, roster without self). Golden file regenerated.
+  - docs/adr/0011-layered-prompt-system.md (D1 block list, D7 agent identity) and docs/security/layered-prompt-threat-model.md (A7).
+- Commands: control-plane `go vet` and `go test ./...`. Read-only check of the live prompt size in the test env: the platform tier is 4,646 of 5,200 tokens.
+- Result: all control-plane tests pass.
+- Next: PR, CI, review by Sherlock, deploy the api-server, then ask the agent who it is.
