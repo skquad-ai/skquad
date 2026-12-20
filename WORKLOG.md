@@ -1,5 +1,12 @@
 # WORKLOG
 
+## 2026-12-20 16:45 ACST — browser-service arm64 build fix (unblocks Images train post-#1113)
+
+- objective: Images runs on main have failed since 9d65322a (#1113 arm64 publishing) — `Build browser-service image` breaks on the arm64 leg: `ls: cannot access '/ms-playwright/chromium-*/chrome-linux64'`. Playwright names the Chromium dir per-arch (`chrome-linux64` amd64, `chrome-linux-arm64` arm64). This blocks publishing for eb2c0661 (#1119, S-468) and everything after.
+- files changed: `browser-service/Dockerfile` — chrome_dir glob matches both `chrome-linux64` and `chrome-linux-arm64`; header comment item 6 explains the per-arch naming and the fail-closed behaviour (empty chrome_dir → `test -x` still fails the build).
+- command/test run: `docker run --rm --platform linux/arm64 mcr.microsoft.com/playwright:v1.65.2-noble` — verified `/ms-playwright/chromium-1255/chrome-linux-arm64/{chrome,chrome_crashpad_handler}` exist and the exact fixed shell line resolves + `test -x` passes (EXEC-OK); same line trivially unchanged on amd64 layout.
+- result: browser-service builds on both arches; Images train unblocked once merged.
+
 ## 2026-12-09  T-53 — All Notifications page + bigger bell popover
 
 - objective: (1) the bell popover was too small to read notification text; (2) add an "All notifications" link in the popover to a full notifications page with mark-all-read, per-row/selected delete, and delete-all.
@@ -4555,3 +4562,25 @@ D
 - files changed: images.yml comment, browser-proxy/README.md, charts/skquad/values.yaml, docs/adr/0029, docs/ci-cd.md, docs/operator-runbook.md — all now say "the last release built before the retirement merged".
 - command/test run: grep shows no 0.2.686 outside WORKLOG; images.yml parses.
 - result: pushed to sherlock/S-467-d7-step3.
+## 2026-12-20 18:10 ACDT — S-468 hotfix: operator RBAC for the browser NetworkPolicy names (Sherlock)
+
+- objective: live deploy check of #1119 (eb2c0661, deployed as train 0.2.693) found every squad reconcile failing in browser mode: `networkpolicies "allow-browser-ingress" is forbidden: cannot delete ... in namespace <every squad ns>`. ensureBrowserIngressNetworkPolicy deletes the policy when mode=browser, but the operator's netpol get/delete rule is resourceNames-scoped and lists only the five base policies; the browser names were never added. The ensureers loop aborts before ensureOperatorBrowserRBAC and ensureResourceQuota.
+- files changed: charts/skquad/templates/operator-rbac.yaml — added allow-browser-ingress and allow-browser-proxy-egress to the name-scoped get/patch/update/delete rule (same pattern as #1118 adding allow-http-proxy-egress).
+- command/test run: helm template renders; grep confirms both names in the ClusterRole.
+- result: branch sherlock/S-468-operator-rbac-browser-netpol pushed; PR pending (lab PAT lacks pull-requests write).
+
+## 2026-12-20 17:42 ACDT — S-468: chart check for the operator's NetworkPolicy names (Claude Code)
+- Objective: #1119 shipped two squad-namespace NetworkPolicies without adding them to the operator ClusterRole's name-scoped get/delete rule. On the k3s test cluster (0.2.693, browser mode) every squad reconcile failed Forbidden on the delete and stopped before the ResourceQuota step. The chart fix is #1167; this adds the check that would have caught it, since the operator's Go tests use a fake client that doesn't enforce RBAC.
+- Files changed: scripts/check_browser_per_agent_template.sh (item 7: every `*PolicyName` constant in operator/internal/controller must be in the operator ClusterRole's name-scoped NetworkPolicy rule, in all four render modes; self-test drops one name). Branch merges the #1167 branch so it passes.
+- Commands: `bash scripts/check_browser_per_agent_template.sh` — on main alone it fails with both browser names missing; with #1167 merged in, all assertions pass.
+- Result: PR opened; merge after #1167.
+- Next: browser tool-call check through the gateway on the k3s test cluster still needs a browser resource, squad grant and agent permission on the test squad.
+
+## 2026-12-20 17:25 ACST — S-491 Remote agents: roadmap document
+- Objective: write down the remote agents plan agreed in discussion with Ross, so it can be picked up later. Remote agents are agents outside Skquad (first Claude Code on the owner's machine with the owner's own Claude plan) reached over the A2A protocol through a proxy agent; Skquad observes their usage and activity but does not control them. Not scheduled; needs an ADR first.
+- Files changed: docs/roadmap/roadmap-remote-agents.md (new), WORKLOG.md.
+- Commands:
+  - `scripts/check_internal_names.sh`;
+  - relative links in the new doc checked against the tree.
+- Result: both pass. Documentation only, no deploy impact.
+- Next: review. Implementation starts with the spike and an ADR when Ross schedules it.

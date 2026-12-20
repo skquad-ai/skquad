@@ -43,6 +43,12 @@
 #      namespaces; the skquad-operator-squad-browser ClusterRole holds only
 #      Services and pod reads, and the operator may only get and bind it by
 #      name. In browser mode none of the squad rules render.
+#   7. In every mode, the operator ClusterRole's name-scoped NetworkPolicy
+#      rule (get patch update delete) lists every policy name the operator
+#      manages, read from the *PolicyName constants in
+#      operator/internal/controller. The Go tests use a fake client that
+#      does not enforce RBAC, so a missing name only shows up on a cluster,
+#      as Forbidden on every squad reconcile. A self-test drops one name.
 #
 # Needs helm and python3 with PyYAML. Exit 0 = all assertions pass.
 
@@ -367,6 +373,49 @@ yaml.safe_dump_all(docs, open(sys.argv[2], "w"))
 PY
 assert "self-test: a gateway without the squad browser rule is reported" squad "$TMP/squad-bad.yaml" \
   "tool-gateway egress does not reach browser pods in squad namespaces"
+
+# 7. Operator NetworkPolicy names. The names come from the Go constants so
+# a new policy can't be added without this rule noticing.
+mapfile -t NETPOL_NAMES < <(grep -rhoE '^\s*[A-Za-z]+PolicyName(\s+string)?\s*=\s*"[^"]+"' \
+  --include='*.go' --exclude='*_test.go' "$DIR/../operator/internal/controller" \
+  | sed -E 's/.*"([^"]+)"/\1/' | sort -u)
+netpol_names() { # netpol_names <label> <rendered> [expect-fail]
+  local label="$1" file="$2" expect_fail="${3:-}"
+  local out rc
+  out="$(python3 - "$file" "${NETPOL_NAMES[@]}" <<'PY' 2>&1
+import sys, yaml
+path, want = sys.argv[1], sys.argv[2:]
+if len(want) < 5:
+    print(f"found only {len(want)} *PolicyName constants in the operator: {want}")
+    sys.exit(1)
+docs = [d for d in yaml.safe_load_all(open(path)) if d]
+roles = [d for d in docs if d.get("kind") == "ClusterRole" and d["metadata"]["name"].endswith("-operator")]
+if len(roles) != 1:
+    print(f"expected one operator ClusterRole, got {len(roles)}")
+    sys.exit(1)
+scoped = set()
+for r in roles[0]["rules"]:
+    if "networkpolicies" in r.get("resources", []) and r.get("resourceNames") \
+            and {"get", "delete"} <= set(r.get("verbs", [])):
+        scoped.update(r["resourceNames"])
+missing = sorted(set(want) - scoped)
+if missing:
+    print(f"operator ClusterRole cannot get/delete NetworkPolicies it manages: {missing}")
+    sys.exit(1)
+PY
+)"; rc=$?
+  if [[ -n "$expect_fail" ]]; then
+    if [[ $rc -ne 0 ]] && grep -qF -- "$expect_fail" <<<"$out"; then say "$label" PASS
+    else say "$label" "FAIL (expected: $expect_fail)"; FAILS=$((FAILS+1)); fi
+  elif [[ $rc -eq 0 ]]; then say "$label" PASS
+  else say "$label" FAIL; sed 's/^/    /' <<<"$out"; FAILS=$((FAILS+1)); fi
+}
+for m in off shared pa squad; do
+  netpol_names "operator may get/delete every NetworkPolicy it manages ($m)" "$TMP/$m.yaml"
+done
+grep -vE '^      - allow-browser-ingress$' "$TMP/squad.yaml" > "$TMP/squad-netpol-bad.yaml"
+netpol_names "self-test: a NetworkPolicy name missing from the operator rule is reported" \
+  "$TMP/squad-netpol-bad.yaml" "cannot get/delete NetworkPolicies it manages"
 
 if [[ $FAILS -gt 0 ]]; then echo "$FAILS assertion(s) failed"; exit 1; fi
 echo "all assertions passed"
