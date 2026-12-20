@@ -182,10 +182,10 @@ The residual risk, a compromised renderer persisting into the same agent's later
 
 `browserService.perAgent.namespace` decides where per-agent browser pods run:
 
-- `browser` (the default): in `skquad-browser`, as described above.
-- `squad`: in each agent's squad namespace, next to its agent pods. The squad's quota then covers its browsers, deleting a squad deletes them with the namespace, and the http-proxy sees which squad a browser belongs to.
+- `squad` (the default): in each agent's squad namespace, next to its agent pods. The squad's quota then covers its browsers, deleting a squad deletes them with the namespace, and the http-proxy sees which squad a browser belongs to. Squad namespaces enforce Pod Security `restricted`, as `skquad-browser` does.
+- `browser`: in `skquad-browser`, as described above.
 
-The chart passes the setting to the operator and the gateway (`SKQUAD_BROWSER_PER_AGENT_NAMESPACE`), so they cannot disagree. Any other value fails the render.
+The chart passes the setting to the operator and the gateway (`SKQUAD_BROWSER_PER_AGENT_NAMESPACE`), so they cannot disagree. With per-agent mode off the operator gets `browser` whatever the value says, so a shared-browser install gets no browser policy or operator binding in squad namespaces. Any other value fails the render.
 
 **Operator.**
 

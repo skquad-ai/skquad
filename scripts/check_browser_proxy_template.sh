@@ -396,9 +396,12 @@ if vp:
 agent_pod = {"app.kubernetes.io/name": "skquad-agent", "app.kubernetes.io/managed-by": "skquad-operator", "skquad.io/agent-id": "a"}
 squad_ns = {"kubernetes.io/metadata.name": "squad-x", "skquad.io/squad-id": "x"}
 release_ns = {"kubernetes.io/metadata.name": "skquad-system"}
+# ADR-0030: with per-agent browsers in squad namespaces (the default) the
+# proxy also admits browser pods there; never agent pods by that rule.
+in_squads = op_env.get("SKQUAD_BROWSER_PER_AGENT_NAMESPACE") == "squad"
 pi = ppols.get("skquad-http-proxy-ingress")
 if pi:
-    seen_agents = False
+    seen_agents = seen_squad_browsers = False
     for rule in pi["spec"]["ingress"]:
         for peer in rule.get("from") or [{}]:
             # Browser pods must be admitted; with agent egress on, agent
@@ -414,11 +417,20 @@ if pi:
                     and not selects(peer["podSelector"], proxy_pod)):
                 seen_agents = True
                 continue
+            if (in_squads and set(peer) == {"namespaceSelector", "podSelector"}
+                    and selects(peer["namespaceSelector"], squad_ns) and not selects(peer["namespaceSelector"], release_ns)
+                    and not selects(peer["namespaceSelector"], proxy_ns)
+                    and selects(peer["podSelector"], new_pod) and not selects(peer["podSelector"], agent_pod)
+                    and not selects(peer["podSelector"], proxy_pod)):
+                seen_squad_browsers = True
+                continue
             errs.append(f"proxy ingress must come from browser pods{' and squad agent pods' if agents else ''} only, got {peer}")
         if [p["port"] for p in rule.get("ports") or []] != [PROXY_PORT]:
             errs.append("proxy ingress must be the proxy port only")
     if agents and not seen_agents:
         errs.append("agent egress: proxy ingress lacks the rule for agent pods in squad namespaces")
+    if in_squads and not seen_squad_browsers:
+        errs.append("squad mode: proxy ingress lacks the rule for browser pods in squad namespaces")
 # Agent egress: the operator points agents at the proxy only when on.
 AGENT_ENV = ["SKQUAD_AGENT_EGRESS_PROXY_URL", "SKQUAD_AGENT_EGRESS_PROXY_NAMESPACE", "SKQUAD_AGENT_EGRESS_PROXY_POD_LABELS"]
 if not agents:
@@ -619,6 +631,11 @@ assert "self-test: agent egress on is not accepted as off" pa-callers "$TMP/pa-a
 mutate "$TMP/pa-agents.yaml" "$TMP/m12.yaml" 'd["spec"]["ingress"][1]["from"][0]["namespaceSelector"] = {}' skquad-http-proxy-ingress
 assert "self-test: agent pods admitted from every namespace are reported" pa-agents "$TMP/m12.yaml" \
   "proxy ingress must come from browser pods and squad agent pods only"
+
+# ADR-0030: in squad mode (the default) the squad browser rule is required.
+mutate "$TMP/pa.yaml" "$TMP/m14.yaml" 'd["spec"]["ingress"] = [r for r in d["spec"]["ingress"] if not any((p.get("namespaceSelector") or {}).get("matchExpressions") and (p.get("podSelector") or {}).get("matchLabels", {}).get("app.kubernetes.io/component") == "browser-service" for p in r.get("from") or [])]' skquad-http-proxy-ingress
+assert "self-test: squad mode without the squad browser rule is reported" pa "$TMP/m14.yaml" \
+  "squad mode: proxy ingress lacks the rule for browser pods in squad namespaces"
 
 # ADR-0029 D7: the browser peer of the proxy ingress must name the browser
 # namespace; a bare podSelector would match pods in the proxy namespace.

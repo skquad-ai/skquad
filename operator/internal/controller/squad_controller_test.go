@@ -88,14 +88,15 @@ func TestSquadReconcilerCreatesNamespace(t *testing.T) {
 	if got := namespace.Labels["skquad.io/squad-id"]; got != squad.Spec.SquadID {
 		t.Fatalf("namespace squad label = %q, want %q", got, squad.Spec.SquadID)
 	}
-	// ADR-0030 D5: Pod Security "restricted" is reported, not yet enforced.
-	for _, key := range []string{podSecurityAuditLabel, podSecurityWarnLabel} {
+	// ADR-0030 D5: Pod Security "restricted" is enforced, audited and warned.
+	for _, key := range []string{
+		"pod-security.kubernetes.io/enforce",
+		"pod-security.kubernetes.io/audit",
+		"pod-security.kubernetes.io/warn",
+	} {
 		if got := namespace.Labels[key]; got != podSecurityRestricted {
 			t.Fatalf("namespace label %s = %q, want restricted", key, got)
 		}
-	}
-	if _, ok := namespace.Labels["pod-security.kubernetes.io/enforce"]; ok {
-		t.Fatal("the operator must not enforce Pod Security yet")
 	}
 
 	var serviceAccount corev1.ServiceAccount

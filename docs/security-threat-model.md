@@ -210,11 +210,12 @@ model, not a production certification.
     can fill the namespace quota, and other agents' browsers then show
     `error: quota`.
 
-    With `browserService.perAgent.namespace: squad` (ADR-0030) browser
-    pods run in their squad's namespace instead. The squad's ResourceQuota
-    covers them (with room for `maxPerSquad` browsers), so a busy squad
-    fills only its own quota and the residual above goes away. The
-    per-squad cap, idle cap and PriorityClass stay.
+    With `browserService.perAgent.namespace: squad` (ADR-0030, the
+    default) browser pods run in their squad's namespace instead. The
+    squad's ResourceQuota covers them (with room for `maxPerSquad`
+    browsers), so a busy squad fills only its own quota and the residual
+    above goes away. The per-squad cap, idle cap and PriorityClass stay.
+    The residual applies only to installs that set `browser`.
 
 ### T11. Network-policy startup race (exfiltration window at pod birth)
 - **Threat:** A freshly scheduled pod in a squad namespace runs for ~1–3 s

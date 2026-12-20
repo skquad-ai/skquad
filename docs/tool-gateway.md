@@ -520,9 +520,9 @@ Full rationale in ADR-0014. Summary:
 - **Per-agent browser pods (`browserService.perAgent.enabled`, off
   by default; design in [browser-per-agent.md](browser-per-agent.md)):**
   every agent with a browser grant gets its own browser-service pod
-  `browser-<agentId>` in `skquad-browser`, or with
-  `browserService.perAgent.namespace: squad` in the agent's squad
-  namespace, created by the operator. In this mode the gateway's `browser`
+  `browser-<agentId>` in the agent's squad namespace
+  (`browserService.perAgent.namespace: squad`, the default) or in
+  `skquad-browser` (`browser`), created by the operator. In this mode the gateway's `browser`
   driver:
   - routes to `http://browser-<agentId>.<namespace>.svc.cluster.local.:8090`
     (trailing dot: no search-domain expansion), only for a lowercase-UUID

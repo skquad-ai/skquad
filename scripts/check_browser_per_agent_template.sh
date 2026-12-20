@@ -36,7 +36,7 @@
 #      k8s-mcp grant could read every agent's browser pods and logs), and
 #      with perAgent.namespace other than browser or squad.
 #   5. self-test: a policy that misses per-agent pods is reported.
-#   6. perAgent.namespace=squad (ADR-0030): the operator and gateway both
+#   6. perAgent.namespace=squad (ADR-0030, the default): the operator and gateway both
 #      get SKQUAD_BROWSER_PER_AGENT_NAMESPACE=squad, the operator the proxy
 #      pods' namespace and labels (matching the proxy Deployment); the
 #      gateway's egress and the proxy's ingress reach browser pods in squad
@@ -150,6 +150,8 @@ if mode == "off":
 elif mode == "shared":
     if browser_env(op) != ["SKQUAD_BROWSER_NAMESPACE", "SKQUAD_BROWSER_NAME_PREFIX", "SKQUAD_BROWSER_PER_AGENT_NAMESPACE"]:
         errs.append(f"operator env with perAgent off must be the namespace, name prefix and namespace mode only (cleanup), got {browser_env(op)}")
+    elif op["SKQUAD_BROWSER_PER_AGENT_NAMESPACE"].get("value") != "browser":
+        errs.append("operator namespace mode with perAgent off must be browser (no squad bindings for a shared browser)")
     if not squad_role:
         errs.append("skquad-operator-squad-browser ClusterRole missing with browserService on (cleanup after a switch back needs it)")
     elif op["SKQUAD_BROWSER_NAMESPACE"].get("value") != BNS:
@@ -343,13 +345,16 @@ PY
 
 render "$TMP/off.yaml" "${BASE[@]}"
 render "$TMP/shared.yaml" "${BS[@]}"
-render "$TMP/pa.yaml" "${PA[@]}"
-render "$TMP/squad.yaml" "${PA[@]}" --set browserService.perAgent.namespace=squad
+render "$TMP/pa.yaml" "${PA[@]}" --set browserService.perAgent.namespace=browser
+# squad is the default (ADR-0030): no --set.
+render "$TMP/squad.yaml" "${PA[@]}"
+render "$TMP/shared-squad.yaml" "${BS[@]}" --set browserService.perAgent.namespace=squad
 
 assert "browserService off: no S-375 objects or env" off "$TMP/off.yaml"
 assert "perAgent off: shared service, cleanup-only operator env" shared "$TMP/shared.yaml"
+assert "perAgent off with namespace=squad: operator still gets browser" shared "$TMP/shared-squad.yaml"
 assert "perAgent on: env, K, policies, quota, PriorityClass, Role" perAgent "$TMP/pa.yaml"
-assert "perAgent in squad namespaces: env, gateway/proxy rules, RBAC" squad "$TMP/squad.yaml"
+assert "perAgent in squad namespaces (the default): env, gateway/proxy rules, RBAC" squad "$TMP/squad.yaml"
 render_fails "perAgent.namespace other than browser or squad fails the render" \
   "browserService.perAgent.namespace must be" "${PA[@]}" --set browserService.perAgent.namespace=skquad-browser
 render_fails "perAgent on without tokenKeySecret.name fails the render" \

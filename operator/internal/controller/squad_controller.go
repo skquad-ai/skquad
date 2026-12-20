@@ -578,22 +578,24 @@ func setCondition(conditions *[]metav1.Condition, condition metav1.Condition) {
 	*conditions = append(*conditions, condition)
 }
 
-// Pod Security Standards labels (ADR-0030 D5). Squad namespaces report
-// pods that would break "restricted" (audit log and API warnings) before
-// the level is enforced; enforcement is a later step, once the drill shows
-// no pod is flagged. An enforce label set by hand is left alone.
+// Pod Security Standards labels (ADR-0030 D5). Squad namespaces enforce
+// "restricted": the API server rejects a pod that breaks it, and audit and
+// warn report the same level. Agent and browser pods are built to meet it,
+// and the ADR-0030 drill checked that no running pod is flagged before
+// enforce was turned on. A different value set by hand is overwritten.
 const (
-	podSecurityAuditLabel = "pod-security.kubernetes.io/audit"
-	podSecurityWarnLabel  = "pod-security.kubernetes.io/warn"
-	podSecurityRestricted = "restricted"
+	podSecurityEnforceLabel = "pod-security.kubernetes.io/enforce"
+	podSecurityAuditLabel   = "pod-security.kubernetes.io/audit"
+	podSecurityWarnLabel    = "pod-security.kubernetes.io/warn"
+	podSecurityRestricted   = "restricted"
 )
 
-// ensureSquadPodSecurityLabels sets the audit and warn modes. Enforce is
-// switched on by an operator change, never by hand on the namespace.
+// ensureSquadPodSecurityLabels sets enforce, audit and warn to restricted.
 func ensureSquadPodSecurityLabels(labels *map[string]string) {
 	if *labels == nil {
 		*labels = map[string]string{}
 	}
+	(*labels)[podSecurityEnforceLabel] = podSecurityRestricted
 	(*labels)[podSecurityAuditLabel] = podSecurityRestricted
 	(*labels)[podSecurityWarnLabel] = podSecurityRestricted
 }

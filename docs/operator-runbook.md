@@ -949,10 +949,13 @@ recreated. With `priorityClass.create: false`, the class named by
 
 ### Moving Browsers into Squad Namespaces
 
-`browserService.perAgent.namespace: squad` runs each agent's browser in its
-squad namespace instead of `skquad-browser` (ADR-0030,
+`browserService.perAgent.namespace: squad`, the default, runs each agent's
+browser in its squad namespace instead of `skquad-browser` (ADR-0030,
 docs/browser-per-agent.md §3.7). The operator, tool-gateway and
-browser-service images must all support it before the value is set. Then:
+control-plane images must support it (0.2.693 on). An install with
+per-agent mode on that upgrades from a chart whose default was `browser`
+moves its browsers once the new images run; to keep them where they are,
+set `browser` before the upgrade. The move:
 
 1. Check that `browserService.perAgent.resources` sets CPU and memory
    requests and limits (the defaults do). Without them the operator
@@ -976,6 +979,20 @@ browser-service images must all support it before the value is set. Then:
 
    The last command should list nothing once every agent has reconciled.
    The orphan sweeper (start and every 15 minutes) removes anything left.
+
+For about a minute after the switch the operator log can show `Forbidden`
+errors on `services` in squad namespaces: agent reconciles reach a squad
+namespace before the squad reconciler has created the operator's
+RoleBinding there. They retry and stop once the bindings exist; errors
+that last longer point at a missing `skquad-operator-squad-browser`
+ClusterRole or binding.
+
+Squad namespaces enforce Pod Security `restricted` (the operator sets
+`enforce`, `audit` and `warn`). Agent and browser pods meet it. A pod
+created by hand in a squad namespace, for debugging or a drill, must meet
+it too, or the API server rejects it: run as non-root, no privilege
+escalation, all capabilities dropped, `RuntimeDefault` seccomp, no host
+namespaces or host paths. The drills' pods do.
 
 Right after a switch, the gateway may still hold an agent's cached policy
 snapshot for up to its cache TTL (`SKQUAD_TOOL_GATEWAY_POLICY_TTL`, default

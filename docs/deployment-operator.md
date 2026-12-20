@@ -114,8 +114,10 @@ When the operator sees a `Squad` CR:
      `allow-granted-egress` policy (see §9). Platform and granted egress
      select agent pods only (`app.kubernetes.io/name: skquad-agent`,
      ADR-0030 D3); default deny and DNS select every pod.
-   - **Pod Security labels** — `pod-security.kubernetes.io/audit` and
-     `warn` set to `restricted` (ADR-0030 D5); not yet `enforce`.
+   - **Pod Security labels** — `pod-security.kubernetes.io/enforce`,
+     `audit` and `warn` set to `restricted` (ADR-0030 D5): the API server
+     rejects a pod that breaks it. Agent and browser pods meet it; so must
+     any pod created by hand in a squad namespace.
    - **ResourceQuota** — cap CPU/memory per squad (configurable).
    - **ServiceAccount** — for the squad's agents.
    - **Secret writer RBAC** — a namespace-local Role/RoleBinding allows the

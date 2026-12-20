@@ -249,9 +249,10 @@ S-375: "true" when per-agent browser pods are on (docs/browser-per-agent.md
 {{- if and .Values.browserService.enabled .Values.browserService.perAgent.enabled -}}true{{- end -}}
 {{- end -}}
 
-{{- /* ADR-0030: browserService.perAgent.namespace, "browser" or "squad". */ -}}
+{{- /* ADR-0030: browserService.perAgent.namespace, "browser" or "squad"
+(the default). */ -}}
 {{- define "skquad.browserPerAgentNamespaceMode" -}}
-{{- $mode := default "browser" .Values.browserService.perAgent.namespace -}}
+{{- $mode := default "squad" .Values.browserService.perAgent.namespace -}}
 {{- if not (has $mode (list "browser" "squad")) -}}
 {{- fail (printf "browserService.perAgent.namespace must be \"browser\" or \"squad\", got %q" $mode) -}}
 {{- end -}}
@@ -261,6 +262,18 @@ S-375: "true" when per-agent browser pods are on (docs/browser-per-agent.md
 {{- /* True when per-agent browser pods run in squad namespaces. */ -}}
 {{- define "skquad.browsersInSquads" -}}
 {{- if and (include "skquad.browserPerAgent" .) (eq (include "skquad.browserPerAgentNamespaceMode" .) "squad") -}}true{{- end -}}
+{{- end -}}
+
+{{- /* The operator's namespace mode: "squad" only while per-agent browsers
+run there. With per-agent off it is "browser" whatever the value says, so a
+shared-browser install gets no browser policy or operator RoleBinding in
+squad namespaces; browsers left in a squad namespace after per-agent is
+turned off are still removed (the sweeper scans squad namespaces in both
+modes, and the operator keeps its binding where a browser is left). The
+value is still checked. */ -}}
+{{- define "skquad.browserOperatorNamespaceMode" -}}
+{{- $_ := include "skquad.browserPerAgentNamespaceMode" . -}}
+{{- if include "skquad.browsersInSquads" . -}}squad{{- else -}}browser{{- end -}}
 {{- end -}}
 
 {{- /* The shared http-proxy Deployment and Service (ADR-0027, renamed

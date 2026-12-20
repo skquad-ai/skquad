@@ -180,10 +180,10 @@ spec:
             # under a custom prefix.
             - name: SKQUAD_BROWSER_NAME_PREFIX
               value: {{ .Values.browserService.perAgent.namePrefix | quote }}
-            # ADR-0030: browser or squad namespaces. Read with perAgent off
-            # too, so cleanup and the squad bindings follow the mode.
+            # ADR-0030: browser or squad namespaces; "browser" whenever
+            # per-agent mode is off (skquad.browserOperatorNamespaceMode).
             - name: SKQUAD_BROWSER_PER_AGENT_NAMESPACE
-              value: {{ include "skquad.browserPerAgentNamespaceMode" . | quote }}
+              value: {{ include "skquad.browserOperatorNamespaceMode" . | quote }}
             # The subject of the operator's browser binding in squad
             # namespaces.
             - name: SKQUAD_OPERATOR_SERVICE_ACCOUNT_NAME

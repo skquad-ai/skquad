@@ -1088,13 +1088,14 @@ browserService:
   # browser-service images that support it are pinned (chart/image skew).
   perAgent:
     enabled: false
-    # Where per-agent browser pods run (ADR-0030): "browser" keeps them in
-    # browserService.namespace; "squad" runs each agent's browser in its
-    # squad namespace, counted against the squad quota and reachable only
-    # from the tool gateway. Switching moves every browser once (an open
-    # browser session is lost). In squad mode the browser resources must
-    # set cpu and memory requests and limits.
-    namespace: browser
+    # Where per-agent browser pods run (ADR-0030): "squad" (the default)
+    # runs each agent's browser in its squad namespace, counted against the
+    # squad quota and reachable only from the tool gateway; "browser" keeps
+    # them in browserService.namespace. Switching moves every browser once
+    # (an open browser session is lost). In squad mode the browser
+    # resources must set cpu and memory requests and limits. Needs
+    # operator, tool-gateway and control-plane images from 0.2.693 on.
+    namespace: squad
     # Object names are <namePrefix><agentId>.
     namePrefix: browser-
     # Memory requests equal limits so the namespace quota counts real use.

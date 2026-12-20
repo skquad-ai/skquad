@@ -138,7 +138,7 @@ never selects a browser pod.
 ### D7. Migration
 
 - The operator setting `browserService.perAgent.namespace` takes `squad`
-  (new) or `browser` (today's behaviour, the default until PR 3).
+  (new) or `browser` (the old behaviour, the default until PR 4).
 - When it switches to `squad`, the operator creates each browser in the
   squad namespace and deletes the old one in `skquad-browser`; an agent's
   browser session is lost once, which is acceptable (sessions are
