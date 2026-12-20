@@ -1,5 +1,12 @@
 # WORKLOG
 
+## 2026-12-20 16:45 ACST — browser-service arm64 build fix (unblocks Images train post-#1113)
+
+- objective: Images runs on main have failed since 9d65322a (#1113 arm64 publishing) — `Build browser-service image` breaks on the arm64 leg: `ls: cannot access '/ms-playwright/chromium-*/chrome-linux64'`. Playwright names the Chromium dir per-arch (`chrome-linux64` amd64, `chrome-linux-arm64` arm64). This blocks publishing for eb2c0661 (#1119, S-468) and everything after.
+- files changed: `browser-service/Dockerfile` — chrome_dir glob matches both `chrome-linux64` and `chrome-linux-arm64`; header comment item 6 explains the per-arch naming and the fail-closed behaviour (empty chrome_dir → `test -x` still fails the build).
+- command/test run: `docker run --rm --platform linux/arm64 mcr.microsoft.com/playwright:v1.65.2-noble` — verified `/ms-playwright/chromium-1255/chrome-linux-arm64/{chrome,chrome_crashpad_handler}` exist and the exact fixed shell line resolves + `test -x` passes (EXEC-OK); same line trivially unchanged on amd64 layout.
+- result: browser-service builds on both arches; Images train unblocked once merged.
+
 ## 2026-12-09  T-53 — All Notifications page + bigger bell popover
 
 - objective: (1) the bell popover was too small to read notification text; (2) add an "All notifications" link in the popover to a full notifications page with mark-all-read, per-row/selected delete, and delete-all.
