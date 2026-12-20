@@ -4606,3 +4606,10 @@ D
 - Commands: `npx tsc --noEmit`; `TZ=UTC npx vitest run`; `npx next build`; a headless Chromium run against `next dev` with a stub API.
 - Result: tsc clean; 170 files and 2,431 tests pass; the build passes. In the browser the sidebar stays the same DOM node across Squads, Agents, Cost management, Settings and Dashboard, with no removals. `/` returns 307 to /dashboard. /squads/{id}/prompt still redirects. The squad crumb resolves. No page errors.
 - Next: PR, review by Sherlock.
+
+## 2026-12-20 22:18 ACDT — S-468: ADR-0030 PR 4a, browser-in-squad-namespace drill (Claude Code)
+- Objective: the drill ADR-0030 requires before Pod Security enforce and the default flip to squad. Design reviewed by the reviewer before writing; their five additions folded in (browser-to-browser check, DNS control for the no-role pod, quota precondition, pod deadline, curl exit 6 is a FAIL).
+- Files changed: scripts/security-drills/browser_squad_ns_drill.sh (new), scripts/security-drills/tests/browser_squad_ns_drill_test.sh (new, stub kubectl, 16 cases), scripts/security-drills/bypass_suite.sh (agent and guard pods carry the agent role label, which the squad policies select on since #584; the agent pod meets restricted and sets automountServiceAccountToken at create time, since the old post-create patch can't change it and failed silently), docs/operator-runbook.md (drill section), docs/browser-per-agent.md (§3.7 pointer).
+- Commands: `bash scripts/security-drills/tests/browser_squad_ns_drill_test.sh` (all pass; a mutant that passes reachable targets, and one without the quota check, fail three cases), `bash -n` on all three scripts, docs freshness, internal names.
+- Result: PR opened. CI wiring for the new test (ci.yml) is the reviewer's follow-up.
+- Next: on the k3s test cluster, set browserService.perAgent.namespace=squad, wake browsers, run the drill; on PASS, PR 4b (operator enforces restricted on squad namespaces, chart default squad, runbook note that hand-run pods in squad namespaces get rejected).

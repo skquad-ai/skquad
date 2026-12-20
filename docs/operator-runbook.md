@@ -1405,6 +1405,62 @@ the fixes: per-node nftables rules that drop forged pod sources, or a
 network plugin change. Offline tests:
 `bash scripts/security-drills/tests/egress_spoof_drill_test.sh`.
 
+### Security Drill: Browsers in Squad Namespaces (ADR-0030)
+
+Run this after moving browsers into squad namespaces (see "Moving Browsers
+into Squad Namespaces"), and before Pod Security `restricted` is enforced
+on squad namespaces or the chart's default changes to `squad`. It checks
+that a browser pod in a squad namespace reaches only DNS and the shared
+proxy, that agent pods and pods with no role cannot reach it, and that no
+pod in any squad namespace would be rejected under `restricted`.
+
+Before the run, have an agent make a browser tool call: browser pods scale
+to zero when idle, and the drill needs a Running one. For the full set,
+also have a second agent browse (the browser-to-browser check) and keep an
+agent of the drilled squad awake (the browser-to-agent check); without
+them those checks are INFO.
+
+```bash
+bash scripts/security-drills/browser_squad_ns_drill.sh
+# or pick the squad: SQUAD_NS=<squad-namespace> bash scripts/security-drills/browser_squad_ns_drill.sh
+```
+
+It stops with exit 2 when the operator is not in squad mode, when no
+browser pod is Running in a squad namespace, or when that namespace's quota
+has no room for its two drill pods. Then:
+
+1. Pod Security, before the drill makes pods: every squad namespace has
+   `audit` and `warn` at `restricted`, and a server-side dry run of
+   `enforce=restricted` warns about no pod.
+2. No per-agent browser Deployment is left in `skquad-browser`.
+3. The browser pod and the squad's agent pods have no ServiceAccount token.
+4. From the browser pod (every exec goes through the same scrubbed `node`
+   exec as the per-agent drill, so its token stays unreadable): its own
+   `/healthz` answers and the shared proxy fetches `INTERNET_URL` (the
+   controls); direct internet, the Kubernetes API, the API server (public
+   and internal listener), the tool gateway, the LLM gateway, link-local
+   metadata, `LAB_IP` when set, a Running agent pod and another agent's
+   browser pod are blocked.
+5. From `skquad-drill-bns-agent-<time>`, a drill pod with the agent role
+   label: the API server answers (the control); the browser pod and its
+   Service are blocked.
+6. From `skquad-drill-bns-norole-<time>`, a drill pod with no role label:
+   DNS resolves (the control); the API server, the browser pod and its
+   Service are blocked, by IP.
+
+Blocked means curl timed out or was refused; this cluster's policy
+controller drops, so expect exit 28. A name that does not resolve is a
+FAIL, because DNS is open to every pod. When a position's control fails,
+its blocked checks are INFO, not PASS. The drill pods meet `restricted`,
+mount no ServiceAccount token, end themselves after `DRILL_MAX_RUNTIME`
+seconds and are deleted on exit (`KEEP_PODS=1` keeps them). It needs
+kubectl rights to list pods, namespaces, Services and Deployments
+cluster-wide, read the operator Deployment and the squad's ResourceQuota,
+create, delete and exec into pods in the squad namespace, and patch
+namespaces (the dry run). Results go to the drills' daily JSON file under
+`browser-squad-ns`. Exit 0 means every check passed. Offline tests:
+`bash scripts/security-drills/tests/browser_squad_ns_drill_test.sh`.
+
 ## Security and RBAC Notes
 
 - The operator needs cluster-scope access for namespaces and cross-namespace
