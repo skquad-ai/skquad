@@ -981,6 +981,11 @@ jobs:
     if: vars.SECURITY_RUNNER_READY == 'true'
     runs-on: [self-hosted, skquad]
     timeout-minutes: 45
+    env:
+      # Pinned: @latest silently changed behaviour (v2.31.0 exits on a
+      # missing path where v2.30.0 skipped it) and broke every PR on a
+      # cache miss. Bump deliberately, after a run on the new version.
+      GOSEC_VERSION: v2.30.0
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -1000,35 +1005,35 @@ jobs:
           cache: false
       - name: Cache Go security tools
         id: sec-tools
-        # Avoid recompiling gosec every run. Bump the date suffix to
-        # refresh @latest installs (K-37).
+        # Avoid recompiling gosec every run. The key carries the pinned
+        # version, so a bump is a deliberate cache miss (K-37).
         uses: actions/cache@v6
         with:
           path: ~/go/bin
-          key: sec-tools-gosec-${{ runner.os }}-2026-09-26
+          key: sec-tools-gosec-${{ runner.os }}-${{ env.GOSEC_VERSION }}
       - name: Install gosec
         if: steps.sec-tools.outputs.cache-hit != 'true'
-        run: go install github.com/securego/gosec/v2/cmd/gosec@latest
+        run: go install github.com/securego/gosec/v2/cmd/gosec@${{ env.GOSEC_VERSION }}
       - name: gosec control-plane (fail on HIGH/CRITICAL)
         working-directory: control-plane
-        run: $(go env GOPATH)/bin/gosec -severity high -sort severity ./...
+        run: $(go env GOPATH)/bin/gosec -severity high ./...
       - name: gosec operator (fail on HIGH/CRITICAL)
         working-directory: operator
-        run: $(go env GOPATH)/bin/gosec -severity high -sort severity ./...
+        run: $(go env GOPATH)/bin/gosec -severity high ./...
       # S-363: the remaining production Go modules. Findings triaged on
       # 2026-12-12 are annotated inline with #nosec and a reason.
       - name: gosec tool-gateway (fail on HIGH/CRITICAL)
         working-directory: tool-gateway
-        run: $(go env GOPATH)/bin/gosec -severity high -sort severity ./...
+        run: $(go env GOPATH)/bin/gosec -severity high ./...
       - name: gosec terminal-service (fail on HIGH/CRITICAL)
         working-directory: terminal-service
-        run: $(go env GOPATH)/bin/gosec -severity high -sort severity ./...
+        run: $(go env GOPATH)/bin/gosec -severity high ./...
       - name: gosec browser-proxy (fail on HIGH/CRITICAL)
         working-directory: browser-proxy
-        run: $(go env GOPATH)/bin/gosec -severity high -sort severity ./...
+        run: $(go env GOPATH)/bin/gosec -severity high ./...
       - name: gosec shared (fail on HIGH/CRITICAL)
         working-directory: shared
-        run: $(go env GOPATH)/bin/gosec -severity high -sort severity ./...
+        run: $(go env GOPATH)/bin/gosec -severity high ./...
       - name: gosec k8s-mcp (fail on HIGH/CRITICAL)
         working-directory: k8s-mcp
-        run: $(go env GOPATH)/bin/gosec -severity high -sort severity ./...
+        run: $(go env GOPATH)/bin/gosec -severity high ./...
