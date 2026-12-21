@@ -84,7 +84,7 @@ function TokenHint() {
   if (!hint) return null;
   return (
     <p style={{ color: "var(--ink-muted)" }}>
-      Create a token with:
+      Create a token with:{" "}
       <code style={{ display: "block", overflowWrap: "anywhere", marginTop: "var(--space-1)" }}>{hint}</code>
     </p>
   );

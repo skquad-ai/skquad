@@ -97,7 +97,9 @@ describe("AuthGate", () => {
         <p>secret</p>
       </AuthGate>,
     );
-    expect(await screen.findByText("kubectl create token x")).toBeInTheDocument();
+    const command = await screen.findByText("kubectl create token x");
+    expect(command.tagName).toBe("CODE");
+    expect(command.parentElement).toHaveTextContent("Create a token with: kubectl create token x");
   });
 
   it("OIDC: renders the SSO chooser and navigates to /auth/login", async () => {

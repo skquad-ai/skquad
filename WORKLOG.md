@@ -4753,3 +4753,16 @@ D
 - Fix: `web/src/lib/agentTasks.ts` fills both from the board the page already loads, with the dashboard's picks. No API change and no extra request. Until the board is read, the tile leaves the line empty.
 - Commands: vitest (175 files, 2,502 tests pass, branches 91.23%); tsc clean; complexity clean.
 - Next: PR, review and web deploy by Sherlock.
+
+## 2026-12-21 13:36 ACDT — S-502 Sonar: ambiguous spacing in AuthGate
+- Objective: clear the 1 open SonarQube issue on main 090c0c20 (typescript:S6772, quality gate ERROR).
+- Files changed: web/src/components/AuthGate.tsx (+test). The token hint has an explicit `{" "}` between "Create a token with:" and the command. JSX dropped the line break there, so the text had no space. The command is `display: block`, so the page looks the same; only the text content gains the space. The test now checks the full sentence and the code element.
+- Commands:
+  - web: sonarjs eslint, `npx tsc --noEmit`, `npx vitest run`.
+  - control-plane and operator: `go vet ./...`, `go test ./...`, gocognit.
+  - agent-runtime unittest.
+- Result:
+  - web: tsc clean; 175 files and 2,502 tests pass. eslint reports only the `FormEvent` deprecations on lines this change does not touch.
+  - Go: vet and tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
