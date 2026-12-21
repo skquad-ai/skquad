@@ -4746,3 +4746,10 @@ D
 - Changes: `SKQUAD_AUTH_MODE=token` in the control plane (TokenReview plus a ServiceAccount allow list, reusing the ADR-0021 cache and rate limit; metric `console_tokenreviews_total`); web `/api/v1` forwarder, off unless `SKQUAD_API_FORWARD=true`, and a token command hint on the sign-in form; chart `apiServer.authMode: token`, admin ServiceAccount, `apiServer.tokenAuth.*`, notes; ADR-0032 and docs.
 - Commands: go vet ./... (ok); go test ./... in control-plane on Windows (new tests pass; some httpapi and storage tests that compare timestamps fail there, also on untouched main); web tsc --noEmit (ok), npm test (169 files, 2432 tests pass), npm run build (ok); scripts/check_auth_mode_template.sh (all pass). Web ESLint did not run locally (typescript-eslint rejects the installed TypeScript 7.0). Not installed on a cluster.
 - Result: a new opt-in mode; `oidc` and `dev` behave as before.
+
+## 2026-12-21 12:01 ACDT — S-501: land external PR #1114 and add its threat-model entry (Claude Code)
+- Objective: merge the token sign-in mode (ADR-0032, #1114) at Ross's request, and add the threat-model entry its review asked for.
+- Files changed: docs/security-threat-model.md (T18 and the traceability row). PR #1186 landed #1114: its commit unchanged, merges of main (WORKLOG conflicts only) and a `#nosec G101` note on the public audience name (gosec does not run on fork PRs).
+- Commands: on the merged code, go vet, control-plane tests, chart checks, web tsc and vitest (2494 pass), gosec on config and httpapi; chart RBAC read to confirm no component may create ServiceAccount tokens; internal names; docs freshness.
+- Result: PR opened for the threat-model entry; not merged. Token mode is opt-in: installs on `oidc` render nothing new.
+- Next: review; deploy #1186 with the next image build.

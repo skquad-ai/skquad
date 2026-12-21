@@ -578,6 +578,44 @@ layers above stay. What changes with the flag on:
   contents, not against replay of the whole cookie. Anyone who can read
   the Secret can open every cookie.
 
+### T18. Admin sign-in with a ServiceAccount token
+- **Applies to:** installs with `apiServer.authMode: token`
+  ([ADR-0032](adr/0032-token-auth-mode.md)). `oidc` and `dev` installs do
+  not accept these tokens.
+- **Threat:** a ServiceAccount token on the admin list is a platform admin
+  login. Whoever may create `serviceaccounts/token` in the release
+  namespace, or in the namespace of an account in
+  `apiServer.tokenAuth.additionalAdmins`, can mint one. A copied token
+  works until it expires.
+- **Status:** **mitigated**, with an accepted trust boundary: a principal
+  who can mint tokens in the release namespace is trusted as a platform
+  admin. That permission is already close to full control of the install.
+- **Mitigations:**
+  - The token must carry the console audience, pass a TokenReview, and name
+    a ServiceAccount listed exactly in `SKQUAD_TOKEN_AUTH_ADMINS`. There
+    are no wildcards or groups.
+  - The console audience must differ from the internal one, so a workload's
+    internal token does not sign in, and a console token does not open the
+    internal API. The Kubernetes API does not accept it either.
+  - Requests with agent credentials are refused before any TokenReview.
+  - The chart's admin ServiceAccount has no RBAC and is not mounted into
+    any pod. The chart grants no skquad component the right to create
+    ServiceAccount tokens.
+  - Fail closed: the control plane does not start in this mode without
+    Kubernetes, an admin and a separate audience, and a failed or throttled
+    TokenReview answers 503.
+  - The web forwarder adds no credential, and is off in OIDC mode. The
+    chart refuses `token` together with `web.oidc.enabled`.
+- **Residual:**
+  - The browser keeps the pasted token in local storage, where a script on
+    the page could read it. Use short durations.
+  - A verified token is cached for up to 60 seconds, so removing the
+    ServiceAccount takes effect within that time.
+  - Behind the web forwarder all browsers share one rate-limit source, so a
+    flood of forged tokens can delay new sign-ins. Cached tokens still work.
+  - People who share one ServiceAccount are one user in the audit trail.
+    List one ServiceAccount per person.
+
 ---
 
 ## 4. Defense in Depth
@@ -804,6 +842,7 @@ layers above stay. What changes with the flag on:
 | Requirement | Covered by |
 |-------------|------------|
 | OIDC for humans | [identity-security.md](identity-security.md) §2 |
+| ServiceAccount token sign-in (`token` mode) | [identity-security.md](identity-security.md) §2.3, T18 |
 | Two-layer RBAC | [identity-security.md](identity-security.md) §3, §5 |
 | Audit logging | [identity-security.md](identity-security.md) §8 |
 | Multi-tenant isolation | [deployment-operator.md](deployment-operator.md) §8 |
