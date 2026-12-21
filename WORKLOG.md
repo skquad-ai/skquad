@@ -4747,6 +4747,26 @@ D
 - Commands: go vet ./... (ok); go test ./... in control-plane on Windows (new tests pass; some httpapi and storage tests that compare timestamps fail there, also on untouched main); web tsc --noEmit (ok), npm test (169 files, 2432 tests pass), npm run build (ok); scripts/check_auth_mode_template.sh (all pass). Web ESLint did not run locally (typescript-eslint rejects the installed TypeScript 7.0). Not installed on a cluster.
 - Result: a new opt-in mode; `oidc` and `dev` behave as before.
 
+## 2026-12-21 12:53 ACDT — Squad Overview tiles show the agents' tasks (Claude Code)
+- Ross reported that the squad page said "No tasks yet" for agents that were working on tasks.
+- Cause: the tiles read `current_task`/`last_task`, which only `GET /dashboard` sends. The squad page uses `GET /squads/{id}/agents`, which has never sent them. The page test hid it by putting the fields in its agents mock.
+- Fix: `web/src/lib/agentTasks.ts` fills both from the board the page already loads, with the dashboard's picks. No API change and no extra request. Until the board is read, the tile leaves the line empty.
+- Commands: vitest (175 files, 2,502 tests pass, branches 91.23%); tsc clean; complexity clean.
+- Next: PR, review and web deploy by Sherlock.
+
+## 2026-12-21 13:36 ACDT — S-502 Sonar: ambiguous spacing in AuthGate
+- Objective: clear the 1 open SonarQube issue on main 090c0c20 (typescript:S6772, quality gate ERROR).
+- Files changed: web/src/components/AuthGate.tsx (+test). The token hint has an explicit `{" "}` between "Create a token with:" and the command. JSX dropped the line break there, so the text had no space. The command is `display: block`, so the page looks the same; only the text content gains the space. The test now checks the full sentence and the code element.
+- Commands:
+  - web: sonarjs eslint, `npx tsc --noEmit`, `npx vitest run`.
+  - control-plane and operator: `go vet ./...`, `go test ./...`, gocognit.
+  - agent-runtime unittest.
+- Result:
+  - web: tsc clean; 175 files and 2,502 tests pass. eslint reports only the `FormEvent` deprecations on lines this change does not touch.
+  - Go: vet and tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
 ## 2026-12-21 12:01 ACDT — S-501: land external PR #1114 and add its threat-model entry (Claude Code)
 - Objective: merge the token sign-in mode (ADR-0032, #1114) at Ross's request, and add the threat-model entry its review asked for.
 - Files changed: docs/security-threat-model.md (T18 and the traceability row). PR #1186 landed #1114: its commit unchanged, merges of main (WORKLOG conflicts only) and a `#nosec G101` note on the public audience name (gosec does not run on fork PRs).

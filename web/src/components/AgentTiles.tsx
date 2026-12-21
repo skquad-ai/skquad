@@ -78,6 +78,7 @@ export function AgentTile({
   costCaption = "Cost",
   activity,
   variant,
+  tasksKnown = true,
 }: {
   readonly agent: Agent;
   readonly href: string;
@@ -89,6 +90,9 @@ export function AgentTile({
   readonly activity?: readonly ActivityBar[];
   // S-242: optional styling hook (see agentTileClass).
   readonly variant?: string;
+  // False while the agent's tasks are not read yet: the tile then leaves
+  // the line empty rather than claiming there are none.
+  readonly tasksKnown?: boolean;
 }) {
   const status = agentStatus(agent);
   const taskLine = agentTaskLine(agent);
@@ -124,7 +128,7 @@ export function AgentTile({
             {taskLine}
           </span>
         ) : (
-          <span className="agent-tile-quiet">No tasks yet</span>
+          <span className="agent-tile-quiet">{tasksKnown ? "No tasks yet" : null}</span>
         )}
       </span>
       {hasFoot ? (
@@ -148,11 +152,17 @@ export function AgentTile({
   );
 }
 
-export function AgentTilesGrid({ agents }: { readonly agents: readonly Agent[] }) {
+export function AgentTilesGrid({
+  agents,
+  tasksKnown,
+}: {
+  readonly agents: readonly Agent[];
+  readonly tasksKnown?: boolean;
+}) {
   return (
     <div className="agent-tile-grid">
       {agents.map((agent) => (
-        <AgentTile key={agent.id} agent={agent} href={`/squads/${agent.squad_id}/agents/${agent.id}`} />
+        <AgentTile key={agent.id} agent={agent} href={`/squads/${agent.squad_id}/agents/${agent.id}`} tasksKnown={tasksKnown} />
       ))}
     </div>
   );
