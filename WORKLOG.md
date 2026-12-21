@@ -4733,3 +4733,9 @@ D
   - web: tsc clean; vitest 173 files and 2,487 tests pass. Sonarjs eslint is clean on the source files. Its hardcoded-IP findings are in test files, which sonar-project.properties indexes as tests.
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
+- Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
+- `.leader-badge` in globals.css now uses `background: var(--ink)` and `color: var(--bg)`. Each theme defines both tokens, so the badge follows light and dark mode without extra rules.
+- CSS only; braces balanced. No test checks the colours.
+- Next: PR, review and web deploy by Sherlock.

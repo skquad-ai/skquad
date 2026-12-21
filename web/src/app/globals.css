@@ -6134,7 +6134,8 @@ a.agent-pill:hover {
 }
 
 /* Leader badge: the agent holds a squad leader capability. Agent tile and
-   agent page header. */
+   agent page header. Solid ink, so black in light mode and white in dark
+   mode, apart from the accent colour the status chips and buttons use. */
 .leader-badge {
   flex: 0 0 auto;
   display: inline-flex;
@@ -6144,8 +6145,8 @@ a.agent-pill:hover {
   font-size: var(--text-xs);
   font-weight: 600;
   line-height: 18px;
-  color: var(--accent-text);
-  background: var(--accent-soft);
+  color: var(--bg);
+  background: var(--ink);
   white-space: nowrap;
 }
 
