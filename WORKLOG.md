@@ -4746,3 +4746,10 @@ D
 - Changes: `SKQUAD_AUTH_MODE=token` in the control plane (TokenReview plus a ServiceAccount allow list, reusing the ADR-0021 cache and rate limit; metric `console_tokenreviews_total`); web `/api/v1` forwarder, off unless `SKQUAD_API_FORWARD=true`, and a token command hint on the sign-in form; chart `apiServer.authMode: token`, admin ServiceAccount, `apiServer.tokenAuth.*`, notes; ADR-0032 and docs.
 - Commands: go vet ./... (ok); go test ./... in control-plane on Windows (new tests pass; some httpapi and storage tests that compare timestamps fail there, also on untouched main); web tsc --noEmit (ok), npm test (169 files, 2432 tests pass), npm run build (ok); scripts/check_auth_mode_template.sh (all pass). Web ESLint did not run locally (typescript-eslint rejects the installed TypeScript 7.0). Not installed on a cluster.
 - Result: a new opt-in mode; `oidc` and `dev` behave as before.
+
+## 2026-12-21 12:53 ACDT — Squad Overview tiles show the agents' tasks (Claude Code)
+- Ross reported that the squad page said "No tasks yet" for agents that were working on tasks.
+- Cause: the tiles read `current_task`/`last_task`, which only `GET /dashboard` sends. The squad page uses `GET /squads/{id}/agents`, which has never sent them. The page test hid it by putting the fields in its agents mock.
+- Fix: `web/src/lib/agentTasks.ts` fills both from the board the page already loads, with the dashboard's picks. No API change and no extra request. Until the board is read, the tile leaves the line empty.
+- Commands: vitest (175 files, 2,502 tests pass, branches 91.23%); tsc clean; complexity clean.
+- Next: PR, review and web deploy by Sherlock.

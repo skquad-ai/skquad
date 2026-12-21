@@ -15,6 +15,7 @@ import { useApi } from "../../../lib/useApi";
 import { useAuth } from "../../../lib/auth";
 import { apiPost } from "../../../lib/api";
 import { formatCost, formatRelativeTime, leaseState } from "../../../lib/format";
+import { withBoardTasks } from "../../../lib/agentTasks";
 import { workInFlight } from "../../../lib/squadStats";
 import type { AIModel } from "../../../lib/aimodels";
 import { parseAgentFlavors, type AgentFlavorsPayload } from "../../../lib/agentFlavors";
@@ -126,7 +127,8 @@ export default function SquadCockpitPage() {
             + New agent
           </button>
         </div>
-        <AgentTilesGrid agents={agentItems} />
+        {/* The agent list carries no tasks; the board above does. */}
+        <AgentTilesGrid agents={withBoardTasks(agentItems, board.data?.tasks)} tasksKnown={Boolean(board.data)} />
       </section>
 
       {/* S-354: wake-latency SLO surface (owner/admin data; the panel

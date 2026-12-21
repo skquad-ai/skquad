@@ -20,6 +20,7 @@ const env = vi.hoisted(() => ({
   push: vi.fn(),
   refresh: vi.fn(),
   modelsNull: false,
+  boardNull: false,
 }));
 
 vi.mock("next/link", () => ({
@@ -68,7 +69,7 @@ vi.mock("../../../lib/useApi", () => ({
     let loading = false;
     if (path === "/squads") data = env.squad ? [env.squad] : [];
     if (path.startsWith("/squads/sq1/agents")) data = env.agents;
-    if (path.startsWith("/squads/sq1/board")) data = { tasks: env.tasks };
+    if (path.startsWith("/squads/sq1/board")) data = env.boardNull ? null : { tasks: env.tasks };
     if (path.startsWith("/squads/sq1/metering")) {
       data = env.metering;
       error = env.meteringError;
@@ -88,18 +89,19 @@ const past = new Date(Date.now() - 600_000).toISOString();
 beforeEach(() => {
   env.squad = { id: "sq1", name: "Alpha Squad" };
   env.agents = [
-    { id: "ag1", squad_id: "sq1", name: "coder", status: "busy", model: "llama-3.3-70b", current_task: { id: "t1", ref: "T-1", title: "running task", status: "in-progress" } },
-    { id: "ag2", squad_id: "sq1", name: "reviewer", status: "idle", last_task: { id: "t3", ref: "T-3", title: "done task", status: "done" } },
+    { id: "ag1", squad_id: "sq1", name: "coder", status: "busy", model: "llama-3.3-70b" },
+    { id: "ag2", squad_id: "sq1", name: "reviewer", status: "idle" },
     { id: "ag3", squad_id: "sq1", name: "broken", status: "error" },
   ];
   env.tasks = [
-    { id: "t1", title: "running task", status: "in_progress", assignee_agent_id: "ag1", execution_id: "e1", lease_expires_at: future },
-    { id: "t2", title: "stalled task", status: "in_progress", assignee_agent_id: "ag2", execution_id: "e2", lease_expires_at: past },
-    { id: "t3", title: "done task", status: "done" },
+    { id: "t1", task_number: 1, title: "running task", status: "in-progress", assignee_agent_id: "ag1", execution_id: "e1", lease_expires_at: future },
+    { id: "t2", task_number: 2, title: "stalled task", status: "in-progress", assignee_agent_id: "ag2", execution_id: "e2", lease_expires_at: past },
+    { id: "t3", task_number: 3, title: "done task", status: "done", assignee_agent_id: "ag2" },
   ];
   env.metering = { cost: 12.5, currency: "USD" };
   env.meteringError = "";
   env.audit = [];
+  env.boardNull = false;
   env.paths = [];
   env.apiPost = vi.fn().mockResolvedValue({ id: "ag9" });
   env.apiDelete = vi.fn().mockResolvedValue(undefined);
@@ -133,7 +135,7 @@ describe("SquadCockpitPage metrics", () => {
 
   it("shows the stalled section with holder + expired lease, linked to the task", () => {
     render(<SquadCockpitPage />);
-    const stalled = screen.getByRole("link", { name: /stalled task/ });
+    const stalled = screen.getByRole("link", { name: /stalled task.*last held by/ });
     expect(stalled).toHaveAttribute("href", "/squads/sq1/tasks/t2");
     expect(stalled).toHaveTextContent("last held by reviewer");
   });
@@ -223,14 +225,32 @@ describe("SquadCockpitPage agents section (S-242 shared tile)", () => {
     // Model + current task lines come from the shared tile.
     expect(coderTile.querySelector(".agent-tile-model")).toHaveTextContent("llama-3.3-70b");
     expect(coderTile.querySelector(".agent-tile-task")).toHaveTextContent("T-1 · running task");
-    // Reviewer falls back to last_task; broken agent has neither line.
+    // The board's tasks fill the line; the broken agent has none.
     const reviewerTile = within(grid as HTMLElement).getByRole("link", { name: /reviewer/ });
-    expect(reviewerTile.querySelector(".agent-tile-task")).toHaveTextContent("T-3 · done task");
+    expect(reviewerTile.querySelector(".agent-tile-task")).toHaveTextContent("T-2 · stalled task");
     const brokenTile = within(grid as HTMLElement).getByRole("link", { name: /broken/ });
     expect(brokenTile.querySelector(".agent-tile-task")).toBeNull();
     expect(brokenTile).toHaveClass("agent-tile--failed");
     // S-242 req 2: no "last 30 days" wording anywhere on the squad page.
     expect(document.body.textContent).not.toContain("last 30 days");
+  });
+
+  it("an agent with nothing in progress shows its last board task", () => {
+    env.tasks = env.tasks.filter((t) => (t as { id: string }).id !== "t2");
+    render(<SquadCockpitPage />);
+    const reviewer = document.querySelector('.agent-tile[href="/squads/sq1/agents/ag2"]');
+    expect(reviewer).toHaveTextContent("T-3 · done task");
+  });
+
+  it("says 'No tasks yet' only once the board is read", () => {
+    env.boardNull = true;
+    const { unmount } = render(<SquadCockpitPage />);
+    expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
+    unmount();
+    env.boardNull = false;
+    render(<SquadCockpitPage />);
+    // Only the broken agent has no task on the board.
+    expect(screen.getAllByText("No tasks yet")).toHaveLength(1);
   });
 });
 
