@@ -24,6 +24,7 @@ import (
 	gitdriver "github.com/skquad-ai/skquad/tool-gateway/internal/drivers/git"
 	mcpdriver "github.com/skquad-ai/skquad/tool-gateway/internal/drivers/mcp"
 	restdriver "github.com/skquad-ai/skquad/tool-gateway/internal/drivers/rest"
+	searchdriver "github.com/skquad-ai/skquad/tool-gateway/internal/drivers/search"
 	sshdriver "github.com/skquad-ai/skquad/tool-gateway/internal/drivers/ssh"
 	webdriver "github.com/skquad-ai/skquad/tool-gateway/internal/drivers/web"
 	"github.com/skquad-ai/skquad/tool-gateway/internal/httpapi"
@@ -173,6 +174,11 @@ func buildDrivers(cfg *config.Config, em audit.Emitter, conf *confirmation.Clien
 		"rest":    restdriver.New(creds),
 		"mcp":     mcpdriver.New(creds),
 		"browser": newBrowserDriver(cfg),
+		// ADR-0033 D2: web_search, with the provider keys held here.
+		"search": searchdriver.New(searchdriver.Keys{
+			Brave:      cfg.SearchBraveAPIKey,
+			Perplexity: cfg.SearchPerplexityAPIKey,
+		}),
 	}
 	if cfg.TerminalServiceURL != "" && cfg.TerminalServiceToken != "" {
 		d["ssh"] = sshdriver.New(cfg.TerminalServiceURL, cfg.TerminalServiceToken, em, conf, creds)

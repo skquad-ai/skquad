@@ -209,7 +209,7 @@ func (s *Server) writeDriverResponse(w http.ResponseWriter, resp *drivers.Respon
 	if code == 0 {
 		code = http.StatusOK
 	}
-	c.emit(audit.DecisionAllow, code, "")
+	c.emit(audit.DecisionAllow, code, resp.AuditDetail)
 	if grant != nil {
 		s.reportUsage(c.agentID, grant)
 	}

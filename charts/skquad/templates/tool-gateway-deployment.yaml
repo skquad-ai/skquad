@@ -20,12 +20,14 @@ spec:
       labels:
         {{- include "skquad.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: tool-gateway
-      {{- if include "skquad.browserPerAgent" . }}
       annotations:
+        # Roll the gateway when the search provider keys change (ADR-0033).
+        checksum/search-secret: {{ include (print $.Template.BasePath "/search-secret.yaml") . | sha256sum | quote }}
+        {{- if include "skquad.browserPerAgent" . }}
         # S-375: the gateway reads K once at start; bump
         # tokenKeySecret.version after rotating K to restart it.
         skquad.io/browser-key-version: {{ .Values.browserService.perAgent.tokenKeySecret.version | quote }}
-      {{- end }}
+        {{- end }}
     spec:
       # S-359 (ADR-0021 release N): the gateway's own ServiceAccount (no
       # RBAC). It used to run as `default`.
@@ -53,6 +55,22 @@ spec:
               value: {{ printf ":%d" (int .Values.toolGateway.port) | quote }}
             - name: SKQUAD_TOOL_GATEWAY_ENABLED
               value: {{ .Values.toolGateway.enabledRuntime | quote }}
+            # ADR-0033: the web_search tool runs here. Same Secret and keys
+            # as the api-server's; optional, so a duckduckgo-only (keyless)
+            # install never waits on a missing Secret. Never given to agent
+            # pods.
+            - name: SKQUAD_SEARCH_BRAVE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.apiServer.search.secretName | default "skquad-search-keys" | quote }}
+                  key: brave-api-key
+                  optional: true
+            - name: SKQUAD_SEARCH_PERPLEXITY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.apiServer.search.secretName | default "skquad-search-keys" | quote }}
+                  key: perplexity-api-key
+                  optional: true
             # S-359 (ADR-0021): workload identity to the CP's internal
             # listener, always on since release N+1. Every /internal/v1
             # call goes there with the projected token (cp-token volume)

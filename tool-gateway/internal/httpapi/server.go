@@ -18,6 +18,7 @@
 //	GET  /internal/verify-boundary  cached boundary fence state (S-364)
 //	POST /internal/mcp/enumerate  CP-only upstream MCP tool enumeration (TG-5 B1)
 //	POST /v1/echo                 pipeline-proving driver
+//	POST /v1/web/search           web_search (`search` grant, ADR-0033)
 package httpapi
 
 import (
@@ -37,6 +38,7 @@ import (
 	"github.com/skquad-ai/skquad/tool-gateway/internal/boundary"
 	"github.com/skquad-ai/skquad/tool-gateway/internal/drivers"
 	"github.com/skquad-ai/skquad/tool-gateway/internal/drivers/git"
+	searchdriver "github.com/skquad-ai/skquad/tool-gateway/internal/drivers/search"
 	"github.com/skquad-ai/skquad/tool-gateway/internal/policy"
 	"github.com/skquad-ai/skquad/tool-gateway/internal/usage"
 )
@@ -100,6 +102,8 @@ func New(deps Deps) *Server {
 	s.mux.HandleFunc("GET /internal/verify-boundary", s.handleVerifyBoundary)
 	s.mux.HandleFunc("POST /v1/echo", s.handleEcho)
 	s.mux.HandleFunc("POST /v1/web/fetch", s.handleWebFetch)
+	// ADR-0033 D2: the web_search built-in tool (a `search` grant).
+	s.mux.HandleFunc("POST /v1/web/search", s.handleWebSearch)
 	s.mux.HandleFunc("POST /v1/rest/{resourceID}", s.handleRestCall)
 	// TG-5 slice A: MCP streamable-HTTP tool call (agent-facing body
 	// {tool, arguments}). Trailing /call keeps the verb explicit and
@@ -290,6 +294,63 @@ func (s *Server) handleWebFetch(w http.ResponseWriter, r *http.Request) {
 				failMsg:       "fetch failed (blocked by network policy or unreachable target)",
 			})
 		}
+		return
+	}
+	s.writeDriverResponse(w, resp, c, grant)
+}
+
+// handleWebSearch runs the pipeline for the `search` driver (ADR-0033
+// D2): kill switch → authn → body cap → grant lookup (resource_type
+// search, never web, so a search grant does not open web_fetch) →
+// confirmation gate → driver dispatch → audit. The failure details in
+// the audit are fixed reasons: a provider error can carry the request
+// URL, and with it the query text, which the gateway audit never holds.
+func (s *Server) handleWebSearch(w http.ResponseWriter, r *http.Request) {
+	c := s.newCallAudit("search", "search")
+	if !s.gatewayOpen(w, r, c.emit) {
+		return
+	}
+	principal := s.authenticateHeaders(w, r, c)
+	if principal == nil {
+		return
+	}
+	body, ok := s.readCappedBody(w, r, c.emit)
+	if !ok {
+		return
+	}
+	grant := findGrant(principal, "search", "")
+	if grant == nil {
+		c.resource = "search:none"
+		c.emit(audit.DecisionDeny, http.StatusForbidden, "no_search_grant")
+		writeError(w, http.StatusForbidden, "no_grant", "agent has no grant to a search resource")
+		return
+	}
+	c.resource = grant.ResourceID
+
+	gateCtx, proceed := s.confirmationGate(w, r, c, grant, c.operation, body)
+	if !proceed {
+		return
+	}
+	drv, ok := s.driverOrNotFound(w, c.emit, "search")
+	if !ok {
+		return
+	}
+	resp, err := drv.Handle(gateCtx, governedRequest(r, principal, grant, c.operation, body))
+	if err != nil {
+		if writeDenial(w, err, c.emit, nil) {
+			return
+		}
+		if errors.Is(err, searchdriver.ErrProviderUnavailable) {
+			c.emit(audit.DecisionError, http.StatusBadGateway, "provider_unavailable")
+			writeError(w, http.StatusBadGateway, "search_provider_unavailable", "the configured search provider is not available on this gateway")
+			return
+		}
+		writeDriverFailure(w, err, c.emit, driverFailure{
+			badRequestMsg: "invalid search request",
+			failCode:      "search_provider_error",
+			failMsg:       "search provider request failed",
+			failDetail:    "search_failed",
+		})
 		return
 	}
 	s.writeDriverResponse(w, resp, c, grant)

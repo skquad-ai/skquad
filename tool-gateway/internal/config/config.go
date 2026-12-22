@@ -93,6 +93,12 @@ type Config struct {
 	// closed with driver_not_found.
 	TerminalServiceURL   string // SKQUAD_TERMINAL_SERVICE_URL
 	TerminalServiceToken string // SKQUAD_TERMINAL_INTERNAL_TOKEN
+	// SearchBraveAPIKey / SearchPerplexityAPIKey are the web_search
+	// provider keys (ADR-0033 D2). SECRETS: never logged, never sent to
+	// an agent. A provider without a key is unavailable; DuckDuckGo needs
+	// none.
+	SearchBraveAPIKey      string // SKQUAD_SEARCH_BRAVE_API_KEY
+	SearchPerplexityAPIKey string // SKQUAD_SEARCH_PERPLEXITY_API_KEY
 }
 
 // BrowserPerAgent is the per-agent browser config. The keys are taken
@@ -144,24 +150,26 @@ func Load() (*Config, error) {
 		return n
 	}
 	cfg := &Config{
-		Addr:                  envString("SKQUAD_TOOL_GATEWAY_ADDR", ":8080"),
-		CPInternalURL:         strings.TrimRight(envString("SKQUAD_CP_INTERNAL_URL", ""), "/"),
-		CPTokenFile:           envString("SKQUAD_CP_TOKEN_FILE", ""),
-		ProbeAgent:            envString("SKQUAD_TOOL_GATEWAY_PROBE_AGENT", "probe"),
-		PolicyTTL:             durationVar("SKQUAD_TOOL_GATEWAY_POLICY_TTL", 30*time.Second),
-		PolicyProbeGap:        durationVar("SKQUAD_TOOL_GATEWAY_PROBE_GAP", 10*time.Second),
-		PolicyTimeout:         durationVar("SKQUAD_TOOL_GATEWAY_POLICY_TIMEOUT", 5*time.Second),
-		Enabled:               boolVar("SKQUAD_TOOL_GATEWAY_ENABLED", true),
-		BoundaryVerifier:      envString("SKQUAD_TOOL_GATEWAY_BOUNDARY_VERIFIER", "probe"),
-		BoundaryCanary:        envString("SKQUAD_TOOL_GATEWAY_BOUNDARY_CANARY", "kubernetes.default.svc:443"),
-		BoundaryProbeInterval: durationVar("SKQUAD_TOOL_GATEWAY_BOUNDARY_PROBE_INTERVAL", 10*time.Second),
-		BoundaryProbeTimeout:  durationVar("SKQUAD_TOOL_GATEWAY_BOUNDARY_PROBE_TIMEOUT", 2*time.Second),
-		BoundaryProbeRequired: intVar("SKQUAD_TOOL_GATEWAY_BOUNDARY_PROBE_REQUIRED", 3),
-		AuditSink:             envString("SKQUAD_TOOL_GATEWAY_AUDIT_SINK", "stdout"),
-		InternalToken:         strings.TrimSpace(os.Getenv("SKQUAD_GATEWAY_INTERNAL_TOKEN")),
-		BrowserInternalToken:  strings.TrimSpace(os.Getenv("SKQUAD_BROWSER_INTERNAL_TOKEN")),
-		TerminalServiceURL:    strings.TrimSpace(os.Getenv("SKQUAD_TERMINAL_SERVICE_URL")),
-		TerminalServiceToken:  strings.TrimSpace(os.Getenv("SKQUAD_TERMINAL_INTERNAL_TOKEN")),
+		Addr:                   envString("SKQUAD_TOOL_GATEWAY_ADDR", ":8080"),
+		CPInternalURL:          strings.TrimRight(envString("SKQUAD_CP_INTERNAL_URL", ""), "/"),
+		CPTokenFile:            envString("SKQUAD_CP_TOKEN_FILE", ""),
+		ProbeAgent:             envString("SKQUAD_TOOL_GATEWAY_PROBE_AGENT", "probe"),
+		PolicyTTL:              durationVar("SKQUAD_TOOL_GATEWAY_POLICY_TTL", 30*time.Second),
+		PolicyProbeGap:         durationVar("SKQUAD_TOOL_GATEWAY_PROBE_GAP", 10*time.Second),
+		PolicyTimeout:          durationVar("SKQUAD_TOOL_GATEWAY_POLICY_TIMEOUT", 5*time.Second),
+		Enabled:                boolVar("SKQUAD_TOOL_GATEWAY_ENABLED", true),
+		BoundaryVerifier:       envString("SKQUAD_TOOL_GATEWAY_BOUNDARY_VERIFIER", "probe"),
+		BoundaryCanary:         envString("SKQUAD_TOOL_GATEWAY_BOUNDARY_CANARY", "kubernetes.default.svc:443"),
+		BoundaryProbeInterval:  durationVar("SKQUAD_TOOL_GATEWAY_BOUNDARY_PROBE_INTERVAL", 10*time.Second),
+		BoundaryProbeTimeout:   durationVar("SKQUAD_TOOL_GATEWAY_BOUNDARY_PROBE_TIMEOUT", 2*time.Second),
+		BoundaryProbeRequired:  intVar("SKQUAD_TOOL_GATEWAY_BOUNDARY_PROBE_REQUIRED", 3),
+		AuditSink:              envString("SKQUAD_TOOL_GATEWAY_AUDIT_SINK", "stdout"),
+		InternalToken:          strings.TrimSpace(os.Getenv("SKQUAD_GATEWAY_INTERNAL_TOKEN")),
+		BrowserInternalToken:   strings.TrimSpace(os.Getenv("SKQUAD_BROWSER_INTERNAL_TOKEN")),
+		TerminalServiceURL:     strings.TrimSpace(os.Getenv("SKQUAD_TERMINAL_SERVICE_URL")),
+		TerminalServiceToken:   strings.TrimSpace(os.Getenv("SKQUAD_TERMINAL_INTERNAL_TOKEN")),
+		SearchBraveAPIKey:      strings.TrimSpace(os.Getenv("SKQUAD_SEARCH_BRAVE_API_KEY")),
+		SearchPerplexityAPIKey: strings.TrimSpace(os.Getenv("SKQUAD_SEARCH_PERPLEXITY_API_KEY")),
 	}
 	if boolVar("SKQUAD_BROWSER_PER_AGENT", false) {
 		cfg.Browser = BrowserPerAgent{

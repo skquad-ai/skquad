@@ -68,6 +68,10 @@ type Request struct {
 type Response struct {
 	StatusCode int
 	Body       any
+	// AuditDetail, when set, is the detail of the allow audit event (the
+	// search driver records its metadata there, ADR-0033 D2). It must
+	// never carry a credential or the caller's free text.
+	AuditDetail string
 }
 
 // Driver executes one class of governed operation.

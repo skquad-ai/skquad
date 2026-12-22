@@ -41,6 +41,7 @@ var dispatchRoutes = []struct {
 }{
 	{http.MethodPost, "/v1/echo", `{}`},
 	{http.MethodPost, "/v1/web/fetch", `{"url":"https://example.com/"}`},
+	{http.MethodPost, "/v1/web/search", `{"query":"q"}`},
 	{http.MethodPost, "/v1/rest/res-1", `{"method":"GET","path":"/"}`},
 	{http.MethodPost, "/v1/mcp/res-1/call", `{"tool":"t","arguments":{}}`},
 	{http.MethodPost, "/v1/ssh/res-1", `{"tool":"ssh_exec","host":"lab-1","command":"uptime"}`},

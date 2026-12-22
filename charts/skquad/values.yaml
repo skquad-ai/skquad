@@ -460,9 +460,9 @@ apiServer:
     #       matchLabels:
     #         app.kubernetes.io/name: my-drift-runner
     extraInternalFrom: []
-  # S-152/BT-5a (ADR-0012): web search provider keys for the control-plane
-  # search proxy. CONTROL-PLANE ONLY — these never reach agent pods (the runtime
-  # calls POST /api/v1/tools/web_search and never sees the keys). The default
+  # S-152/BT-5a (ADR-0012): web search provider keys. Both the control plane
+  # and the tool gateway read them (ADR-0033 moves web_search to the
+  # gateway); they never reach agent pods, which never see the keys. The default
   # provider (duckduckgo) needs no key. For brave/perplexity either supply an
   # inline value (dev only; rendered into a Secret by this chart) or manage the
   # Secret externally (GitOps/SealedSecret) under the same secretName with keys
