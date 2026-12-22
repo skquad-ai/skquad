@@ -4827,3 +4827,10 @@ D
 - Commands: read the code paths (agentWebSearch, wait_for.go poller and fetchGuarded, webfetch_proxy.go facade, gateway handleWebFetch and findGrant, tool_events CALL_FIELDS); checked ADR links; internal names; docs freshness.
 - Result: ADR proposed in PR #1195. Sherlock's review: wait polls and search get grant types of their own (wait, search) instead of web resources refused by id. Groot's counts on the k3s test cluster: waits empty; no pre-#536 chat rows with a wait_for bearer. Rate-limit key stated (per agent on its system-wait grant).
 - Next: review of the ADR; then step 1 (gateway search driver + on-behalf route); items 1-3 of S-459 in their own PRs.
+
+## 2026-12-23 03:30 ACDT — S-508 Squad Settings: Access grants section matches the other settings cards (Claude Code)
+- Objective: the Access grants section looked unlike the rest of squad Settings: an extra padded inner box, a full-width stretched checkbox per permission (the global `.field input` width rule), raw tokens (talk/add_task/ping), and a large centred empty state.
+- Files changed: web/src/components/SquadAccessGrantsPanel.tsx (+jsdom test): a plain settings card with a settings-table (plain permission words, Agent/User, quiet Revoke), a one-line empty state, and a "New access grant" footer that opens the form in place (grantee fields side by side, a switch row per permission, Cancel/Create). web/src/app/squads/[id]/settings/page.tsx drops the wrapper box for this section only. web/src/app/globals.css: scoped `access-grant-*` rules after `.settings-empty`.
+- Commands: vitest (panel + squad pages, 290 tests), tsc --noEmit, brace count on globals.css.
+- Result: PR for review; web image only. Not checked in a browser (no local stack running).
+- Next: review and web deploy by Sherlock, then a look at the live page.
