@@ -4734,6 +4734,13 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-19 — Diagnostics failure windows (#1139)
+
+- Use final failure time for the inclusive dead-letter filters and newest-first ordering before the limit. Fall back to creation for older rows. The last-day count shares the filter’s minute boundary.
+- Updated the control-plane dead-letter filter docs, memory and Postgres stores, shared window tests, web diagnostics helpers and tests, and the API and web UX docs.
+- Focused `go test -p 2` storage and HTTP tests and `go vet -p 2 ./...` passed. The standard Postgres fixture skipped without a test URL. The four storage cases also passed against an isolated PostgreSQL 17 messages table. All 22 failures in a Windows `go test -p 2 ./...` run reproduced on the unchanged control plane.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/diagnostics.test.ts src/components/DiagnosticsPanel.jsdom.test.tsx src/lib/inbox.test.ts` passed all 27 tests. ESLint passed using the TypeScript 6 API because typescript-eslint rejects 7.0.
+
 ## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
 - Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
 - `.leader-badge` in globals.css now uses `background: var(--ink)` and `color: var(--bg)`. Each theme defines both tokens, so the badge follows light and dark mode without extra rules.
@@ -4809,6 +4816,12 @@ D
 - Result: PR for review; agent-runtime image only. Prompt text, so the live check (runner -> checker) is the real test.
 - Next: review and agent-runtime deploy by Sherlock, then the live check.
 
+## 2026-12-23 02:44 ACDT — S-459: ADR-0033, built-in tools that reach the internet run in the tool gateway (Claude Code)
+- Objective: Ross re-scoped S-459 (ADR-0029 rule 1: the control plane's own calls go out directly; agent-steered traffic takes a governed path). Item 4 moves web_search and the wait_for polls to the tool gateway and drops the CP's direct web_fetch path. Design agreed with Sherlock first, with his five additions: the via=cp-on-behalf audit marker, a strict on-behalf body, one netguard check, hash-only query audit, rate-limit and grant-revoked kept out of the failure count. It also retires the agent-supplied wait_for bearer, which is stored in plain text in waits.bearer. Ross decided installs without a gateway stay supported (degraded condition, three tools unavailable).
+- Files changed: docs/adr/0033-internet-tools-in-tool-gateway.md (new), docs/adr/README.md (index row), WORKLOG.md.
+- Commands: read the code paths (agentWebSearch, wait_for.go poller and fetchGuarded, webfetch_proxy.go facade, gateway handleWebFetch and findGrant, tool_events CALL_FIELDS); checked ADR links; internal names; docs freshness.
+- Result: ADR proposed in PR #1195. Sherlock's review: wait polls and search get grant types of their own (wait, search) instead of web resources refused by id. Groot's counts on the k3s test cluster: waits empty; no pre-#536 chat rows with a wait_for bearer. Rate-limit key stated (per agent on its system-wait grant).
+- Next: review of the ADR; then step 1 (gateway search driver + on-behalf route); items 1-3 of S-459 in their own PRs.
 ## 2026-12-23 03:22 ACDT — S-507 Browsers at once is a squad setting (Claude Code)
 - Objective: Ross asked for the per-squad browser limit to be a property of the squad, set in its Settings. Minions has 5 browser agents and the platform-wide chart value `browserService.perAgent.maxPerSquad` is 3, so an agent woken while 3 others were busy showed "Browser error" (reason quota, BrowserQuota event) and ran without a browser.
 - Design: like the ADR-0029 egress settings, the value lives in the squad's operating model (`browsers.max_at_once`, 1-10, unset = platform default) and reaches the operator on the Squad resource. No migration, no CRD change.

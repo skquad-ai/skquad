@@ -335,8 +335,10 @@ admins; members see some of them read-only.
   a cause breakdown that filters the list (each cause, such as "Provider
   rejected the API key", carries a hint), filters by text, squad, agent,
   message type and age, and a table with names, a plain cause over the raw
-  reason (expandable), tries, and Replay / Delete singly or in bulk. With
-  nothing undelivered it says so.
+  reason (expandable), tries, and Replay / Delete singly or in bulk.
+  The last-day count and time filters use the final failure time, falling
+  back to creation time for messages without a recorded failure time.
+  With nothing undelivered it says so.
 - **Notifications** — the per-user bell alerts, grouped as Tasks, Agents and
   Budgets, one switch per alert, saved through the shared save bar.
 - **Platform** — Scaling (agents sleep after so many minutes without
