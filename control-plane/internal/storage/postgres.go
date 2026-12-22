@@ -547,11 +547,13 @@ func (p *PostgresStore) UpdateSquad(ctx context.Context, s *domain.Squad) (*doma
 		SET name = $2,
 		    mission = $3,
 		    prompt = $4,
-		    operating_model = CASE
-		        WHEN squads.operating_model ? 'egress'
-		        THEN ($5::jsonb - 'egress') || jsonb_build_object('egress', squads.operating_model->'egress')
-		        ELSE $5::jsonb - 'egress'
-		    END,
+		    operating_model = ($5::jsonb - 'egress' - 'browsers')
+		        || CASE WHEN squads.operating_model ? 'egress'
+		                THEN jsonb_build_object('egress', squads.operating_model->'egress')
+		                ELSE '{}'::jsonb END
+		        || CASE WHEN squads.operating_model ? 'browsers'
+		                THEN jsonb_build_object('browsers', squads.operating_model->'browsers')
+		                ELSE '{}'::jsonb END,
 		    status = $6,
 		    board_policy = $7,
 		    updated_at = now()
@@ -597,6 +599,46 @@ func (p *PostgresStore) SetSquadEgress(ctx context.Context, squadID string, egre
 		return nil, ErrPreconditionFailed
 	}
 	model, err := domain.OperatingModelWithEgress(raw, egress)
+	if err != nil {
+		return nil, err
+	}
+	row := tx.QueryRow(ctx, `
+		UPDATE squads
+		SET operating_model = $2, updated_at = now()
+		WHERE id = $1
+		RETURNING id::text, name, mission, prompt, operating_model, owner_id::text, namespace, status, created_at, updated_at, board_policy
+	`, squadID, []byte(model))
+	updated, err := scanSquad(row)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.enqueueSquadOutboxTx(ctx, tx, domain.KubernetesOpUpsertSquad, updated); err != nil {
+		return nil, err
+	}
+	if err := p.writePendingAuditsTx(ctx, tx, updated.ID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, mapPgErr(err)
+	}
+	return updated, nil
+}
+
+// SetSquadBrowsers implements Store.SetSquadBrowsers (S-507). The row is
+// locked first, so a concurrent UpdateSquad (which keeps the stored
+// browsers object) cannot interleave.
+func (p *PostgresStore) SetSquadBrowsers(ctx context.Context, squadID string, browsers domain.SquadBrowsers) (*domain.Squad, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return nil, mapPgErr(err)
+	}
+	defer tx.Rollback(ctx)
+
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT operating_model FROM squads WHERE id = $1 FOR UPDATE`, squadID).Scan(&raw); err != nil {
+		return nil, mapPgErr(err)
+	}
+	model, err := domain.OperatingModelWithBrowsers(raw, browsers)
 	if err != nil {
 		return nil, err
 	}

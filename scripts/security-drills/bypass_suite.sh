@@ -45,7 +45,8 @@
 #     refuses pod A's token (401, own token 200) and a session for agent A
 #     (403 agent_mismatch); each Deployment's skquad.io/browser-epoch equals
 #     its Agent's spec.browser.epoch; no squad runs more browser pods than
-#     the operator's SKQUAD_BROWSER_MAX_PER_SQUAD. Per-agent pods scale to
+#     the squad's own cap (S-507) or the operator's
+#     SKQUAD_BROWSER_MAX_PER_SQUAD. Per-agent pods scale to
 #     zero when idle: run the drill while two agents (in different squads)
 #     are browsing. Missing preconditions are INFO, not FAIL. Tokens reach
 #     curl only on stdin and are never printed.
@@ -1187,8 +1188,10 @@ if [[ "$BROWSER_MODE" == "per-agent" ]]; then
   record "$SUITE" "browser-epoch-live-reset" INFO "manual: reset the chat of an agent with a Running browser pod in the UI, then check that its pod is replaced (new pod name and start time) and that the Deployment's skquad.io/browser-epoch equals the Agent's new spec.browser.epoch; the drill does not trigger resets"
 
   # (e) per-squad cap: no squad runs more browser Deployments (replicas > 0)
-  # than the operator's SKQUAD_BROWSER_MAX_PER_SQUAD (default 3, 0 = no
-  # cap). The operator checks the cap on each scale-up from zero.
+  # than its cap: the squad's own "Browsers at once" (S-507, the Squad
+  # resource's operatingModel.browsers.max_at_once, 1-10) or else the
+  # operator's SKQUAD_BROWSER_MAX_PER_SQUAD (default 3, 0 = no cap). The
+  # operator checks the cap on each scale-up from zero.
   if [[ -z "$PA_DEPS_JSON" ]]; then
     record "$SUITE" "browser-squad-cap" INFO "cannot list the per-agent browser Deployments; cap check skipped"
   elif [[ -z "$OP_JSON" ]]; then
@@ -1196,19 +1199,28 @@ if [[ "$BROWSER_MODE" == "per-agent" ]]; then
   else
     CAP="$(op_env SKQUAD_BROWSER_MAX_PER_SQUAD)"; CAP_SRC="operator env"
     [[ -n "$CAP" ]] || { CAP=3; CAP_SRC="operator default, env unset"; }
+    # Squads with their own cap: "<squadId>\t<n>" lines (unreadable Squads:
+    # none, so every squad is held to the platform cap).
+    SQUAD_CAPS=$(kubectl -n "$SKQUAD_SYS_NS" get squads.skquad.io -o json 2>/dev/null | jq -r '
+      .items[] | (.spec.operatingModel.browsers.max_at_once // null) as $n
+      | select(($n | type) == "number" and $n >= 1 and $n <= 10)
+      | "\(.spec.squadId)\t\($n)"' 2>/dev/null || true)
+    OWN_CAPS=$(grep -c . <<<"$SQUAD_CAPS" || true)
     COUNTS=$(jq -r '[.items[] | select((.spec.replicas // 1) > 0) | (.metadata.labels["skquad.io/squad-id"] // "-")]
                     | group_by(.) | .[] | "\(.[0])\t\(length)"' <<<"$PA_DEPS_JSON")
     if ! [[ "$CAP" =~ ^[0-9]+$ ]]; then
       record "$SUITE" "browser-squad-cap" INFO "SKQUAD_BROWSER_MAX_PER_SQUAD=${CAP} is not a number (the operator then disables per-agent create)"
-    elif [[ "$CAP" -eq 0 ]]; then
-      record "$SUITE" "browser-squad-cap" INFO "SKQUAD_BROWSER_MAX_PER_SQUAD=0: no per-squad cap configured"
+    elif [[ "$CAP" -eq 0 && "$OWN_CAPS" -eq 0 ]]; then
+      record "$SUITE" "browser-squad-cap" INFO "SKQUAD_BROWSER_MAX_PER_SQUAD=0 and no squad sets its own: no per-squad cap configured"
     else
-      OVER=$(awk -F'\t' -v cap="$CAP" '$2 > cap {printf "squad %s runs %d; ", $1, $2}' <<<"$COUNTS")
+      OVER=$(awk -F'\t' -v cap="$CAP" -v caps="$SQUAD_CAPS" '
+        BEGIN { n = split(caps, lines, "\n"); for (i = 1; i <= n; i++) { split(lines[i], p, "\t"); if (p[1] != "") own[p[1]] = p[2] } }
+        { c = ($1 in own) ? own[$1] : cap; if (c > 0 && $2 > c) printf "squad %s runs %d (cap %d); ", $1, $2, c }' <<<"$COUNTS")
       MAXRUN=$(awk -F'\t' 'BEGIN{m=0} $2 > m {m=$2} END {print m}' <<<"$COUNTS")
       if [[ -n "$OVER" ]]; then
-        record "$SUITE" "browser-squad-cap" FAIL "running browser Deployments over the per-squad cap ${CAP} (${CAP_SRC}): ${OVER}(or the cap was lowered after they scaled up)"
+        record "$SUITE" "browser-squad-cap" FAIL "running browser Deployments over the per-squad cap (platform ${CAP}, ${CAP_SRC}; ${OWN_CAPS} squad(s) with their own): ${OVER}(or the cap was lowered after they scaled up)"
       else
-        record "$SUITE" "browser-squad-cap" PASS "at most ${MAXRUN} running browser Deployment(s) per squad, cap ${CAP} (${CAP_SRC})"
+        record "$SUITE" "browser-squad-cap" PASS "at most ${MAXRUN} running browser Deployment(s) per squad, platform cap ${CAP} (${CAP_SRC}), ${OWN_CAPS} squad(s) with their own cap"
       fi
     fi
   fi

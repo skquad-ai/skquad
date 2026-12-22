@@ -4827,6 +4827,23 @@ D
 - Commands: read the code paths (agentWebSearch, wait_for.go poller and fetchGuarded, webfetch_proxy.go facade, gateway handleWebFetch and findGrant, tool_events CALL_FIELDS); checked ADR links; internal names; docs freshness.
 - Result: ADR proposed in PR #1195. Sherlock's review: wait polls and search get grant types of their own (wait, search) instead of web resources refused by id. Groot's counts on the k3s test cluster: waits empty; no pre-#536 chat rows with a wait_for bearer. Rate-limit key stated (per agent on its system-wait grant).
 - Next: review of the ADR; then step 1 (gateway search driver + on-behalf route); items 1-3 of S-459 in their own PRs.
+## 2026-12-23 03:22 ACDT — S-507 Browsers at once is a squad setting (Claude Code)
+- Objective: Ross asked for the per-squad browser limit to be a property of the squad, set in its Settings. Minions has 5 browser agents and the platform-wide chart value `browserService.perAgent.maxPerSquad` is 3, so an agent woken while 3 others were busy showed "Browser error" (reason quota, BrowserQuota event) and ran without a browser.
+- Design: like the ADR-0029 egress settings, the value lives in the squad's operating model (`browsers.max_at_once`, 1-10, unset = platform default) and reaches the operator on the Squad resource. No migration, no CRD change.
+- Files changed: control-plane: `domain/squad_browsers.go`, `GET/PUT /squads/{id}/browsers` (owner or platform admin, audited `squad_browsers.set`), `SetSquadBrowsers` in both stores, `PATCH /squads/{id}` keeps the stored value, `POST /squads` checks it, config `SKQUAD_BROWSER_MAX_PER_SQUAD` for the default shown. operator: the browser cap and the squad quota room use the squad's value, else the env value. chart: the API server gets `SKQUAD_BROWSER_MAX_PER_SQUAD` from the same value (check script asserts they match). web: "Browsers" section in squad Settings. Drill `browser-squad-cap` honours squad caps. Docs: api-design, browser-per-agent, operator-runbook.
+- Commands: control-plane `go test ./...` with a local pgvector Postgres (all pass, incl. the new Postgres store test); operator `go test ./...` (pass); `go vet`, gofmt on touched files; web `npx vitest run` (177 files, 2,519 tests pass), `npx tsc --noEmit` clean; `helm lint`; `scripts/check_browser_per_agent_template.sh` (all pass).
+- Result: PR for review. Chart/image skew: the new env is ignored by the old API server; the old operator ignores `browsers` in the operating model; the new operator falls back to the env value.
+- Next: review, deploy api-server + operator + web, then set Minions to 5 and check the Browser chips.
+
+## 2026-12-23 03:30 ACDT — S-459: ADR-0033 step 1a, search and wait grants in the control plane (Claude Code)
+- Objective: groundwork for moving web_search and the wait_for polls to the tool gateway (ADR-0033), with no change in behaviour: the gateway image that uses it comes in step 1b.
+- Files changed:
+  - shared/search (moved from control-plane/internal/search, so the gateway can use the providers; package comment updated);
+  - control-plane: domain ResSearch/ResWait; migration 0092 (type check, system-search ...0004 and system-wait ...0005); memory seed and dev-mode wiring; derived grants in the policy snapshot (httpapi/derived_grants.go: built-in grant + platform flag + active resource; search config merges provider/timeout/max_results from the web_search policy); grant requests on both refused (409 system_resource_follows_builtin); tests;
+  - docs: tool-gateway.md 6.1a, data-model.md type list (exec was missing too).
+- Commands: go build/vet; control-plane tests in three parallel groups, storage against the local s457-pg Postgres (migration 0092 applied; rows checked); shared/search tests.
+- Result: all pass. Older gateways ignore grant types they don't route, so this ships before the gateway.
+- Next: review; step 1b (gateway search driver, on-behalf route, wait type).
 
 ## 2026-12-23 03:30 ACDT — S-508 Squad Settings: Access grants section matches the other settings cards (Claude Code)
 - Objective: the Access grants section looked unlike the rest of squad Settings: an extra padded inner box, a full-width stretched checkbox per permission (the global `.field input` width rule), raw tokens (talk/add_task/ping), and a large centred empty state.

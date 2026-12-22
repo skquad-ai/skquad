@@ -596,6 +596,30 @@ Semantics = today's BT-6 `web_fetch`, relocated:
   injection ever** on the web driver (a BYO cookie attached to a broad-web
   fetch + redirect = credential leak to arbitrary sites).
 
+### 6.1a Grants that follow built-in tools ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md))
+
+The gateway's grants for `web_search` and for the `wait_for` polls are on
+two system resources, each with a resource type of its own (migration
+0092):
+
+| Resource | Type | Follows | Config the driver reads |
+|---|---|---|---|
+| `system-search` | `search` | the `web_search` built-in grant | `rate_per_min` from the resource; `provider`, `timeout_seconds` and `max_results` from the `web_search` tool's platform policy |
+| `system-wait` | `wait` | the `wait_for` built-in grant | the web driver's shape: 1 MiB, 10 s, `rate_per_min` 10 |
+
+- No grant row is stored. `GET /internal/v1/policy` derives the grant
+  while the agent holds the built-in grant, the tool's platform flag is on
+  and the resource is active. Revoking the built-in grant or turning the
+  tool off reaches the gateway within its policy TTL.
+- So these grants never appear in an agent's resource permissions
+  (`/agents/{id}/permissions`). To see why an agent may search or poll,
+  look at its built-in tool grants and the tool's platform flag: they are
+  the only source.
+- The gateway matches grants by type per route. `/v1/web/fetch` matches
+  `web`, so a `search` or `wait` grant never opens `web_fetch`.
+- Grant requests on either resource are refused (409
+  `system_resource_follows_builtin`).
+
 ### 6.2 `rest` driver
 
 Registration (admin):

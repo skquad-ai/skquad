@@ -879,7 +879,14 @@ const (
 	// ResExec (ADR-0028 D3) is the type of the one system-exec resource
 	// that exec confirmations hang off. No driver serves it and it is not
 	// grantable.
-	ResExec             ResourceType = "exec"
+	ResExec ResourceType = "exec"
+	// ResSearch and ResWait (ADR-0033) are the types of the system-search
+	// and system-wait resources. Their grants are not stored: the policy
+	// snapshot derives them from the web_search and wait_for built-in
+	// grants. Each has a type of its own so that neither opens web_fetch,
+	// whose gateway route matches `web` grants. Not grantable.
+	ResSearch           ResourceType = "search"
+	ResWait             ResourceType = "wait"
 	ResKnowledgeBase    ResourceType = "knowledge_base"
 	ResProjectWorkspace ResourceType = "project_workspace"
 )
@@ -1330,11 +1337,11 @@ type WakeLatencyEvent struct {
 	// counts those runs; PreClaimMs is claim_delay minus the inbox drain,
 	// derived control-plane side. SegmentsReported distinguishes a warm row
 	// with segments (filterable) from an old-runtime row with none.
-	BootMs            *float64 `json:"boot_ms,omitempty"`
-	InboxMs           *float64 `json:"inbox_ms,omitempty"`
-	PreClaimMs        *float64 `json:"pre_claim_ms,omitempty"`
-	InboxRuns         *int     `json:"inbox_runs,omitempty"`
-	SegmentsReported  bool     `json:"segments_reported"`
+	BootMs           *float64 `json:"boot_ms,omitempty"`
+	InboxMs          *float64 `json:"inbox_ms,omitempty"`
+	PreClaimMs       *float64 `json:"pre_claim_ms,omitempty"`
+	InboxRuns        *int     `json:"inbox_runs,omitempty"`
+	SegmentsReported bool     `json:"segments_reported"`
 }
 
 // AuditEntry is an append-only record of a significant action.
