@@ -225,6 +225,11 @@ send_message { "target_agent": "Mary", "message": "Can you review this diff?", "
 - Tool invocations land in the chat reply's `tool_calls` payload, so the web chat shows the `send_message` call natively (its
   arguments are not logged; the message itself is in the
   recipient's chat).
+- The call returns once the message is queued; its result never holds the
+  recipient's answer. For a consult it says the answer has not arrived, comes
+  later as a new message in a new turn, and is not to be guessed or reported
+  yet; for a delegate, that the work has not started; for a ping, that no
+  answer is expected.
 - Policy knobs: `timeoutSeconds`, `maxMessageChars` (admin-configurable via
   the Built-in Tools settings panel).
 
@@ -252,7 +257,9 @@ peer mail carry no correlation so they cannot consume the budget.
 `<skquad_untrusted source="inbox" from="<id>" from_agent="Bob" message_type="consult">`.
 The runtime looks the name up in the squad roster (`unknown squad mate` when
 the sender is not on it), and the system prompt says that such a message was
-written by that squad mate, not by the owner. In the chat history the
+written by that squad mate, not by the owner, and that a `reply` is the
+answer to the agent's own consult, to pass on to the owner with the name of
+whoever gave it. In the chat history the
 runtime replays, only the agent's own replies are `assistant` turns; earlier
 messages from squad mates are `user` turns with the same label.
 

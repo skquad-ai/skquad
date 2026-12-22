@@ -2670,6 +2670,8 @@ class A2AReceiveFlowS164Test(unittest.TestCase):
             self.assertIn('message_type="consult"', current["content"])
             self.assertIn("can you review PR 12?", current["content"])
             self.assertIn(rt.PEER_MESSAGE_NOTE, messages[0]["content"])
+            # S-506: an incoming answer is passed on, not echoed as own words.
+            self.assertIn("pass the answer on and say who gave it", messages[0]["content"])
 
     def test_peer_message_from_agent_off_the_roster(self):
         with tempfile.TemporaryDirectory() as tmp:

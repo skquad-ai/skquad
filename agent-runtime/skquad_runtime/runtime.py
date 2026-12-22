@@ -382,13 +382,17 @@ TURN_CANCELLED_SUMMARY = "turn cancelled by user"
 # the roster (roster fetch failed, or the sender left the squad).
 UNKNOWN_SQUAD_MATE = "unknown squad mate"
 # #1191: appended after the roster, so the model reads a squad mate's
-# message as theirs and not as its owner's.
+# message as theirs and not as its owner's. S-506: and passes a squad
+# mate's answer on to its owner instead of echoing it.
 PEER_MESSAGE_NOTE = (
     "A message wrapped in <skquad_untrusted source=\"inbox\" from_agent=\"...\"> "
     "was written by that squad mate, not by your owner or any other person. "
     "When you mention it, say who sent it. Your reply to a consult goes back "
     "to the squad mate who asked; to answer a ping or a reply, or to reach "
-    "anyone else, use send_message."
+    "anyone else, use send_message. A reply is the squad mate's answer to a "
+    "consult you sent: what you write after it is shown to your owner in your "
+    "chat, so pass the answer on and say who gave it, rather than repeating "
+    "it as if you had written it."
 )
 
 class NoToolCallContinue(NamedTuple):

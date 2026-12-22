@@ -4800,3 +4800,11 @@ D
   - Go: all pass.
   - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 03:03 ACDT — S-506 Agents stop making up a squad mate's answer (Claude Code)
+- Objective: in the S-504 live check, runner consulted checker with send_message and wrote "Checker replied: ..." in the same reply, about 20 s before checker answered. When the real answer arrived, runner's next turn repeated it as its own words.
+- Cause: the send_message result said only "sent consult message to checker (message <id>)"; nothing told the model the answer comes later. One reply held both the "I will wait" note and the invented answer, so the S-195 continue nudge was not involved.
+- Files changed: agent-runtime/skquad_runtime/builtin_tools.py (+tests): the result says what happens next (consult: not answered yet, arrives as a new message in a new turn, do not guess or report it; delegate: not started; ping/reply: no answer expected); the description says the result never holds the answer. runtime.py: the roster note says a reply is the answer to the agent's own consult, to pass on to the owner naming who gave it. docs/collaboration-messaging.md.
+- Commands: agent-runtime unittest (1009 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally).
+- Result: PR for review; agent-runtime image only. Prompt text, so the live check (runner -> checker) is the real test.
+- Next: review and agent-runtime deploy by Sherlock, then the live check.
