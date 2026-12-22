@@ -64,6 +64,10 @@ var (
 	// errGrantSystemExec (ADR-0028): system-exec only anchors exec
 	// confirmations and standing grants; nobody holds a grant on it.
 	errGrantSystemExec = errors.New("system-exec cannot be granted; grant the exec built-in tool and set its tier on PUT /agents/{id}/exec-settings")
+	// errGrantSystemFollows (ADR-0033): system-search and system-wait
+	// follow the web_search and wait_for built-in grants; no grant row is
+	// stored for them.
+	errGrantSystemFollows = errors.New("system-search and system-wait follow the web_search and wait_for built-in grants; grant those via PUT /agents/{id}/builtin-grants instead")
 )
 
 // Error code and message for an approval refused because the stored
@@ -531,6 +535,8 @@ func writeGrantError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, codeSystemWebFollowsWebFetch, err.Error())
 	case errors.Is(err, errGrantSystemExec):
 		writeError(w, http.StatusConflict, "system_exec_not_grantable", err.Error())
+	case errors.Is(err, errGrantSystemFollows):
+		writeError(w, http.StatusConflict, "system_resource_follows_builtin", err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "internal", "grant request failed")
 	}
@@ -647,14 +653,19 @@ func (s *Server) listGrantRequestsHandler(w http.ResponseWriter, r *http.Request
 }
 
 // systemResourceGrantErr refuses grant requests on the system resources:
-// system-web follows the web_fetch built-in grant, and system-exec (or
-// any resource of type exec) is never granted (ADR-0028).
+// system-web follows the web_fetch built-in grant, system-exec (or any
+// resource of type exec) is never granted (ADR-0028), and system-search
+// and system-wait (types search and wait) follow the web_search and
+// wait_for built-in grants (ADR-0033).
 func systemResourceGrantErr(resource *domain.RegistryResource) error {
 	switch {
 	case resource.ID == storage.SystemWebResourceID:
 		return errGrantSystemWeb
 	case resource.ID == storage.SystemExecResourceID || resource.Type == domain.ResExec:
 		return errGrantSystemExec
+	case resource.ID == storage.SystemSearchResourceID || resource.Type == domain.ResSearch,
+		resource.ID == storage.SystemWaitResourceID || resource.Type == domain.ResWait:
+		return errGrantSystemFollows
 	}
 	return nil
 }

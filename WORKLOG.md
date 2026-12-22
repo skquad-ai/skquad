@@ -4815,3 +4815,13 @@ D
 - Commands: read the code paths (agentWebSearch, wait_for.go poller and fetchGuarded, webfetch_proxy.go facade, gateway handleWebFetch and findGrant, tool_events CALL_FIELDS); checked ADR links; internal names; docs freshness.
 - Result: ADR proposed in PR #1195. Sherlock's review: wait polls and search get grant types of their own (wait, search) instead of web resources refused by id. Groot's counts on the k3s test cluster: waits empty; no pre-#536 chat rows with a wait_for bearer. Rate-limit key stated (per agent on its system-wait grant).
 - Next: review of the ADR; then step 1 (gateway search driver + on-behalf route); items 1-3 of S-459 in their own PRs.
+
+## 2026-12-23 03:30 ACDT — S-459: ADR-0033 step 1a, search and wait grants in the control plane (Claude Code)
+- Objective: groundwork for moving web_search and the wait_for polls to the tool gateway (ADR-0033), with no change in behaviour: the gateway image that uses it comes in step 1b.
+- Files changed:
+  - shared/search (moved from control-plane/internal/search, so the gateway can use the providers; package comment updated);
+  - control-plane: domain ResSearch/ResWait; migration 0092 (type check, system-search ...0004 and system-wait ...0005); memory seed and dev-mode wiring; derived grants in the policy snapshot (httpapi/derived_grants.go: built-in grant + platform flag + active resource; search config merges provider/timeout/max_results from the web_search policy); grant requests on both refused (409 system_resource_follows_builtin); tests;
+  - docs: tool-gateway.md 6.1a, data-model.md type list (exec was missing too).
+- Commands: go build/vet; control-plane tests in three parallel groups, storage against the local s457-pg Postgres (migration 0092 applied; rows checked); shared/search tests.
+- Result: all pass. Older gateways ignore grant types they don't route, so this ships before the gateway.
+- Next: review; step 1b (gateway search driver, on-behalf route, wait type).

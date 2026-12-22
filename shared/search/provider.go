@@ -1,7 +1,7 @@
-// Package search provides the control-plane-side web search providers
-// for the BT-2 search proxy (ADR-0012 §3). Provider API keys live ONLY
-// here, injected from control-plane secrets — the agent runtime never
-// sees them; it calls POST /api/v1/tools/web_search instead.
+// Package search provides the web search providers behind the
+// web_search built-in tool (ADR-0012 §3). The provider API keys are
+// injected by the service that holds them, the tool gateway's search
+// driver (ADR-0033 D2); the agent runtime never sees them.
 package search
 
 import (
