@@ -4781,3 +4781,10 @@ D
 - Commands: agent-runtime unittest (1006 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally); web `npx vitest run` (175 files, 2,507 tests pass), `npx tsc --noEmit` clean. New tests fail on the old code.
 - Result: PR for review. Runtime and web change independently; no API or chart change.
 - Next: review and deploy (agent-runtime image and web) by Sherlock.
+
+## 2026-12-23 02:44 ACDT — S-459: ADR-0033, built-in tools that reach the internet run in the tool gateway (Claude Code)
+- Objective: Ross re-scoped S-459 (ADR-0029 rule 1: the control plane's own calls go out directly; agent-steered traffic takes a governed path). Item 4 moves web_search and the wait_for polls to the tool gateway and drops the CP's direct web_fetch path. Design agreed with Sherlock first, with his five additions: the via=cp-on-behalf audit marker, a strict on-behalf body, one netguard check, hash-only query audit, rate-limit and grant-revoked kept out of the failure count. It also retires the agent-supplied wait_for bearer, which is stored in plain text in waits.bearer. Ross decided installs without a gateway stay supported (degraded condition, three tools unavailable).
+- Files changed: docs/adr/0033-internet-tools-in-tool-gateway.md (new), docs/adr/README.md (index row), WORKLOG.md.
+- Commands: read the code paths (agentWebSearch, wait_for.go poller and fetchGuarded, webfetch_proxy.go facade, gateway handleWebFetch and findGrant, tool_events CALL_FIELDS); checked ADR links; internal names; docs freshness.
+- Result: ADR proposed in a docs PR. Groot is counting stored bearers (waits.bearer and pre-#536 chat payloads), counts only.
+- Next: review of the ADR; then step 1 (gateway search driver + on-behalf route); items 1-3 of S-459 in their own PRs.
