@@ -42,9 +42,11 @@ package httpapi
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -211,7 +213,7 @@ func (s *Server) handleFetchOnBehalf(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "fetch_failed", msgOnBehalfFailed)
 		return
 	}
-	s.writeDriverResponse(w, &drivers.Response{StatusCode: http.StatusOK, Body: out}, c, grant)
+	s.writeDriverResponse(w, &drivers.Response{StatusCode: http.StatusOK, Body: out, AuditDetail: onBehalfAuditDetail(in, out)}, c, grant)
 }
 
 const msgOnBehalfFailed = "poll failed (blocked by policy or unreachable target)"
@@ -270,4 +272,26 @@ func onBehalfResponse(body any) (fetchOnBehalfResponse, bool) {
 		return fetchOnBehalfResponse{Status: b.Status, BodyB64: b.BodyB64, Truncated: b.Truncated}, true
 	}
 	return fetchOnBehalfResponse{}, false
+}
+
+// onBehalfAuditDetail is the allow event's detail: the host polled (for
+// an API resource, its path stays out too), the upstream status and the
+// body size. Never the full URL: wait URLs can carry tokens in their
+// path or query.
+func onBehalfAuditDetail(in fetchOnBehalfRequest, out fetchOnBehalfResponse) string {
+	d := struct {
+		URLHost string `json:"url_host,omitempty"`
+		Status  int    `json:"status"`
+		Bytes   int    `json:"bytes"`
+	}{Status: out.Status, Bytes: base64.StdEncoding.DecodedLen(len(out.BodyB64)) - strings.Count(out.BodyB64, "=")}
+	if in.ResourceID == "" {
+		if u, err := url.Parse(in.URL); err == nil {
+			d.URLHost = u.Hostname()
+		}
+	}
+	b, err := json.Marshal(d)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }

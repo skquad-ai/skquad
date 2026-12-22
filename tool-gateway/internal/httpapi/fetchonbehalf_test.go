@@ -136,6 +136,15 @@ func TestFetchOnBehalfPollsAsTheAgent(t *testing.T) {
 	require.Equal(t, "wait-1", ev.WaitID)
 	require.Equal(t, "system-wait", ev.Resource)
 	require.NotContains(t, auditBuf.String(), "secret-path", "the poll target stays out of the audit")
+	var detail struct {
+		URLHost string `json:"url_host"`
+		Status  int    `json:"status"`
+		Bytes   int    `json:"bytes"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(ev.Detail), &detail))
+	require.Equal(t, "127.0.0.1", detail.URLHost)
+	require.Equal(t, http.StatusNotFound, detail.Status)
+	require.Positive(t, detail.Bytes)
 }
 
 func TestFetchOnBehalfNeedsTheInternalToken(t *testing.T) {
@@ -237,6 +246,7 @@ func TestFetchOnBehalfThroughAnAPIResource(t *testing.T) {
 
 	ev := lastAudit(t, auditBuf)
 	require.Equal(t, "rest:res-1", ev.Resource)
+	require.NotContains(t, ev.Detail, "check-runs", "an API resource's path stays out of the audit")
 	require.Equal(t, ViaCPOnBehalf, ev.Via)
 }
 

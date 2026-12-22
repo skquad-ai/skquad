@@ -629,8 +629,10 @@ provider code is shared with the control plane (`shared/search`).
 - **Grant:** a `search` grant, which is the derived grant on
   `system-search` (§6.1a). Without one the answer is `403 no_grant`.
 - **Request:** `{"query": "...", "maxResults": n}`. The query is required
-  and at most 2048 bytes; `maxResults` is 0–20, and 0 means the policy's
-  `max_results`.
+  and at most 2048 bytes, a limit the control plane's own handler never
+  had. `maxResults` is 0–20; 0 means the policy's `max_results`, and a
+  request may ask for more than it: the policy value is a default, not a
+  cap, as in the control plane's handler.
 - **Policy:** `provider` (default `duckduckgo`), `timeout_seconds`
   (default 20), `max_results` (default 8, capped at 20) and
   `rate_per_min`, per agent. Over the rate the answer is
@@ -643,7 +645,8 @@ provider code is shared with the control plane (`shared/search`).
 - **Answer:** `200 {"results": [{"title", "url", "snippet"}]}`. A failed
   provider call is `502 search_provider_error`.
 - **Audit:** the call is logged with the provider, the query's length and
-  SHA-256, and the result count. The query text is never logged, and a
+  SHA-256 (both of the query with surrounding spaces trimmed), and the
+  result count. The query text is never logged, and a
   failed call logs a fixed detail, because provider errors can carry the
   query in their URL. The hash ties a call to a query someone already
   has; it does not hide short or common queries.
@@ -685,8 +688,9 @@ wake; only the GET runs here.
 
 - **Audit:** every poll, refused or not, is the agent's call with
   `via: "cp-on-behalf"` and the `wait_id`, so a skipped poll is visible.
-  The URL is not logged; a failed fetch logs the fixed detail
-  `fetch_failed`.
+  An answered poll logs `{url_host, status, bytes}`: the host only, and
+  none for an API resource, because wait URLs can carry tokens in their
+  path or query. A failed fetch logs the fixed detail `fetch_failed`.
 
 ### 6.2 `rest` driver
 
