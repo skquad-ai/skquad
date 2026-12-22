@@ -4782,6 +4782,12 @@ D
 - Result: PR for review. Runtime and web change independently; no API or chart change.
 - Next: review and deploy (agent-runtime image and web) by Sherlock.
 
+## 2026-12-23 02:32 ACDT — S-441 Image scan: ignore npm's bundled http-cache-semantics in agent-full (Claude Code)
+- Objective: Image scan has failed on main since 2026-12-22 14:07 UTC (runs 51077790765, 51080451871, 51098166715). The only finding is in skquad-agent-full: GHSA-f27v-pv5m-c5g6 (CVE-2026-93750, High, fixed in 4.3.0) in http-cache-semantics 4.2.0 under /usr/local/lib/node_modules/npm/. The advisory dates from 2026-09; GitHub updated it 2026-12-21 18:23 UTC. The scheduled scan at 2026-12-22 00:59 UTC used the 2026-12-21 Grype DB and passed; the 2026-12-22 DB flags it. No image or code change caused it.
+- Files changed: .grype.yaml: an ignore pinned to the advisory, the package version and npm's folder, with the reason. npm uses the package only through make-fetch-happen, for its own cache in the agent's ~/.npm; the advisory needs a cache shared between clients. npm 10.9.11 (Node 22) still bundles 4.2.0; npm 11.21.3 and 12.2.3 bundle 4.3.0.
+- Commands: gh run view --log-failed; the Grype report artifacts of the failing and the last passing run; GitHub advisory API; package-lock.json of npm v10.9.11, v11.21.3, v12.2.3 and main.
+- Result: PR for review; the PR's own Image scan run tests the ignore.
+- Next: review and merge by Sherlock. No deploy: CI config only.
 ## 2026-12-23 02:36 ACDT — S-505 Sonar: nullish coalescing in agentSenderName
 - Objective: clear the 1 open SonarQube issue on main ec4096a2 (typescript:S6606, quality gate ERROR). Behaviour unchanged.
 - Files changed: web/src/lib/chat.ts (+test). `agentSenderName` no longer uses `msg.from_display || "Another agent"`; it falls back to "Another agent" with an explicit check. A plain `??` would have shown an empty name for `""`, while actorDisplay treats an empty display name as no name. The test adds the `""` case.
