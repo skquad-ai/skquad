@@ -242,6 +242,7 @@ CREATE TABLE registry_resources (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     type          text NOT NULL
                   CHECK (type IN ('skill','tool','api','rest','web','mcp','git','ssh',
+                                  'exec','search','wait',      -- system resources (0090, 0092)
                                   'knowledge_base','project_workspace')),
     name          text NOT NULL,
     description   text NOT NULL DEFAULT '',

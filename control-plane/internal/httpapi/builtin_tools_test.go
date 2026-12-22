@@ -18,7 +18,7 @@ import (
 
 	"github.com/skquad-ai/skquad/control-plane/internal/config"
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
-	"github.com/skquad-ai/skquad/control-plane/internal/search"
+	"github.com/skquad-ai/skquad/shared/search"
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
 )
 

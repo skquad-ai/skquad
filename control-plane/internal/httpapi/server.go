@@ -36,7 +36,7 @@ import (
 	"github.com/skquad-ai/skquad/control-plane/internal/kube"
 	"github.com/skquad-ai/skquad/control-plane/internal/metrics"
 	"github.com/skquad-ai/skquad/control-plane/internal/promptcompo"
-	"github.com/skquad-ai/skquad/control-plane/internal/search"
+	"github.com/skquad-ai/skquad/shared/search"
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
 	"github.com/skquad-ai/skquad/shared/mcppolicy"
 )

@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
-	"github.com/skquad-ai/skquad/control-plane/internal/search"
+	"github.com/skquad-ai/skquad/shared/search"
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
 )
 

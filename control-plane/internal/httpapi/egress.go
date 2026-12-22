@@ -746,7 +746,12 @@ func (s *Server) livePolicyGrants(ctx context.Context, agentID string) ([]policy
 			grants = append(grants, newPolicyGrant(perm, resource))
 		}
 	}
-	return grants, nil
+	// ADR-0033: system-search and system-wait follow built-in grants.
+	derived, err := s.derivedBuiltinGrants(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	return append(grants, derived...), nil
 }
 
 func hasGitGrant(grants []policyGrant) bool {

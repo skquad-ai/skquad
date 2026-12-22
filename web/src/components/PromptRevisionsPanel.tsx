@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useImperativeHandle, useState, type Ref } from "react";
 import { EmptyState } from "./EmptyState";
 import { useApi } from "../lib/useApi";
 import { formatRelativeTime } from "../lib/format";
@@ -16,10 +16,12 @@ import { tierBadge, type PromptRevision } from "../lib/prompt";
 export function PromptRevisionsPanel({
   scope,
   scopeId,
+  refreshRef,
   onRestore,
 }: {
   readonly scope: string;
   readonly scopeId?: string;
+  readonly refreshRef?: Ref<() => void>;
   readonly onRestore: (content: string, rev: PromptRevision) => void;
 }) {
   const revisions = useApi<{ revisions: PromptRevision[] }>(
@@ -27,6 +29,8 @@ export function PromptRevisionsPanel({
     0,
   );
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Force a post-save read even if an older history request is in flight.
+  useImperativeHandle(refreshRef, () => revisions.refresh, [revisions.refresh]);
   const items = revisions.data?.revisions || [];
   const badge = tierBadge(scope);
 

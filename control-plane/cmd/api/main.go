@@ -146,6 +146,9 @@ func openStore(cfg *config.Config) (httpapi.Store, func()) {
 		mem := storage.NewMemoryStore()
 		// Migration 0090's row: exec confirmations hang off it (ADR-0028).
 		_ = mem.SeedSystemExec(context.Background())
+		// Migration 0092's rows: web_search and wait_for polls in the
+		// tool gateway (ADR-0033).
+		_ = mem.SeedSystemSearchWait(context.Background())
 		return mem, func() {
 			// Intentionally empty: the in-memory store holds no external
 			// resources, so there is nothing to release on shutdown.

@@ -328,7 +328,9 @@ admins; members see some of them read-only.
   status, with Active / Ended / All and Revoke behind a confirm dialog.
   "Request access" and "New standing grant" open dialogs.
 - **Organization** — the organization prompt, the top layer of the layered
-  prompt ([ADR-0011](adr/0011-layered-prompt-system.md)).
+  prompt ([ADR-0011](adr/0011-layered-prompt-system.md)). Saving it
+  refreshes revision history so the new revision is available to view
+  or restore right away.
 - **Templates** — prompt templates.
 - **Diagnostics** — undelivered messages between
   agents. Counters (undelivered, last 24 hours, agents affected, top cause),

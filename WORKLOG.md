@@ -4734,6 +4734,11 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-19 — Refresh organization prompt history after saving (#1137)
+
+- Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
+- Updated `PromptSettingsTab.tsx`, `PromptSettingsTab.jsdom.test.tsx`, `PromptRevisionsPanel.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'PromptSettingsTab.jsdom.test.tsx' 'PromptRevisionsPanel.jsdom.test.tsx'` passed all 5 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
 ## 2026-12-19 — Diagnostics failure windows (#1139)
 
 - Use final failure time for the inclusive dead-letter filters and newest-first ordering before the limit. Fall back to creation for older rows. The last-day count shares the filter’s minute boundary.
@@ -4829,3 +4834,13 @@ D
 - Commands: control-plane `go test ./...` with a local pgvector Postgres (all pass, incl. the new Postgres store test); operator `go test ./...` (pass); `go vet`, gofmt on touched files; web `npx vitest run` (177 files, 2,519 tests pass), `npx tsc --noEmit` clean; `helm lint`; `scripts/check_browser_per_agent_template.sh` (all pass).
 - Result: PR for review. Chart/image skew: the new env is ignored by the old API server; the old operator ignores `browsers` in the operating model; the new operator falls back to the env value.
 - Next: review, deploy api-server + operator + web, then set Minions to 5 and check the Browser chips.
+
+## 2026-12-23 03:30 ACDT — S-459: ADR-0033 step 1a, search and wait grants in the control plane (Claude Code)
+- Objective: groundwork for moving web_search and the wait_for polls to the tool gateway (ADR-0033), with no change in behaviour: the gateway image that uses it comes in step 1b.
+- Files changed:
+  - shared/search (moved from control-plane/internal/search, so the gateway can use the providers; package comment updated);
+  - control-plane: domain ResSearch/ResWait; migration 0092 (type check, system-search ...0004 and system-wait ...0005); memory seed and dev-mode wiring; derived grants in the policy snapshot (httpapi/derived_grants.go: built-in grant + platform flag + active resource; search config merges provider/timeout/max_results from the web_search policy); grant requests on both refused (409 system_resource_follows_builtin); tests;
+  - docs: tool-gateway.md 6.1a, data-model.md type list (exec was missing too).
+- Commands: go build/vet; control-plane tests in three parallel groups, storage against the local s457-pg Postgres (migration 0092 applied; rows checked); shared/search tests.
+- Result: all pass. Older gateways ignore grant types they don't route, so this ships before the gateway.
+- Next: review; step 1b (gateway search driver, on-behalf route, wait type).

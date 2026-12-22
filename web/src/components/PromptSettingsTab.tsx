@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PromptRevisionsPanel } from "./PromptRevisionsPanel";
 import { PromptTierEditor } from "./PromptTierEditor";
 import { useAuth } from "../lib/auth";
@@ -30,6 +30,7 @@ export function OrganizationPromptTab() {
   const [orgName, setOrgName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [loadedOnce, setLoadedOnce] = useState(false);
+  const refreshRevisions = useRef<() => void>(null);
 
   // Prefill from the server once; don't clobber in-flight edits on refresh.
   useEffect(() => {
@@ -49,6 +50,7 @@ export function OrganizationPromptTab() {
     setOrgName(updated?.org_name ?? body.org_name);
     setPrompt(updated?.org_prompt ?? body.org_prompt);
     settings.refresh();
+    refreshRevisions.current?.();
   }
 
   return (
@@ -91,6 +93,7 @@ export function OrganizationPromptTab() {
         </div>
         <PromptRevisionsPanel
           scope="organization"
+          refreshRef={refreshRevisions}
           onRestore={(content) => {
             setPrompt(content);
           }}
