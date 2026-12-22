@@ -56,8 +56,10 @@ sign-in) still go out directly (ADR-0029 rule 1).
 - A `search` driver serves `POST /v1/web/search` with the agent's
   credentials, through the usual pipeline: kill switch, boundary fence,
   authentication, grant lookup, confirmation gate, driver, audit, usage.
-- The grant is on a system resource, `system-search`, which follows the
-  agent's `web_search` built-in grant, as `system-web` follows `web_fetch`.
+- The grant is of the resource type `search`, on a system resource,
+  `system-search`, which follows the agent's `web_search` built-in grant,
+  as `system-web` follows `web_fetch`. It has its own type for the same
+  reason as `wait` (D3): a `web` grant would also open `web_fetch`.
   Provider, timeout and result cap come from the resource's configuration
   in the policy snapshot.
 - The Brave and Perplexity API keys live in a gateway Secret. The control
@@ -84,12 +86,15 @@ sign-in) still go out directly (ADR-0029 rule 1).
   resource_id?}`. Nothing else is accepted: no headers, no method, no body
   are passed through, so the route cannot carry a credential the control
   plane chose.
-- The gateway loads that agent's policy snapshot and needs a live grant to
-  the system resource `system-wait`, which follows the agent's `wait_for`
-  built-in grant. `system-wait` is a `web` resource that only this route
-  accepts: the agent-facing `POST /v1/web/fetch` accepts `system-web` and
-  refuses `system-wait`, so an agent granted `wait_for` alone cannot use
-  `web_fetch`.
+- The gateway loads that agent's policy snapshot and needs a live grant of
+  the resource type `wait`, on the system resource `system-wait`, which
+  follows the agent's `wait_for` built-in grant. Grants are matched by
+  type per route, as for every other gateway route: the agent-facing
+  `POST /v1/web/fetch` matches only `web` grants and this route only `wait`
+  grants. So an agent granted `wait_for` alone cannot use `web_fetch`, and
+  no handler has to special-case a resource id. The grant type and the
+  driver need not match: a `wait` grant is served by the web driver, or by
+  the rest driver when the wait names an API resource.
 - With `resource_id`, the wait names an API resource the agent holds a
   grant to. The gateway runs the GET through the rest driver, which adds
   that resource's credential and applies its policy. The agent never sees
@@ -98,6 +103,11 @@ sign-in) still go out directly (ADR-0029 rule 1).
   (public addresses only, dial-time IP pinning), deny lists, size cap,
   timeout and rate limit. The control plane's own address guard for waits
   is removed, so the check lives in one place.
+- The rate limit counts per agent on its `system-wait` grant, the web
+  driver's usual per agent and resource bucket, across all of that agent's
+  waits. With `resource_id`, the API resource's own per agent limit applies
+  as well. An agent has at most 10 active waits by default, each polled no
+  more often than every 10 minutes, so a normal agent stays well under it.
 - **Audit.** Each poll is audited as the agent's call with
   `via=cp-on-behalf` and the `wait_id`. A poll runs on a schedule, not when
   the agent acted, and the audit has to say so: without the marker the log
@@ -127,6 +137,10 @@ sign-in) still go out directly (ADR-0029 rule 1).
 - Chat messages written before tool-call logs kept only their allowed
   fields may hold `wait_for` arguments, bearer included. They are cleaned
   in the same change.
+- On the reference deployment on 2026-12-23, `waits` was empty and no chat
+  message from before that change carried a `wait_for` bearer. The disable,
+  wake and clear steps still handle stored data, because other installs
+  may have it.
 - The runtime's tool description changes in the same release as the
   control plane, never before: a runtime that offers `bearer` to a control
   plane that refuses it fails every such call, and a control plane that
@@ -166,7 +180,8 @@ that names them. The chart still renders.
 - The control plane can make the gateway fetch as any agent through the
   on-behalf route. That adds no authority: the control plane already grants
   and revokes every agent's access, and the gateway still applies that
-  agent's grants to each call.
+  agent's grants to each call. The argument holds only while the route's
+  body stays closed and the `via=cp-on-behalf` marker stays mandatory.
 - `web_search` and `wait_for` add a network hop. Both are slow already
   (provider calls, polls 10 minutes apart), so the cost does not show.
 - An agent whose waits used `bearer` must re-create them with an API
@@ -184,7 +199,11 @@ that names them. The chart still renders.
   which are control-plane concerns.
 - **Let `wait_for` polls use the agent's `web_fetch` grant.** An agent
   granted only `wait_for` would lose it, or `wait_for` would have to imply
-  `web_fetch`. A separate system resource keeps the two grants apart.
+  `web_fetch`. A separate grant keeps the two apart.
+- **A `web` resource for waits that the fetch route refuses by id.** It
+  works, but it puts policy in handlers as string checks. The next route
+  that matches any `web` grant would accept wait grants again. A type of
+  its own makes the separation structural.
 - **Keep `bearer`, encrypted at rest.** The agent would still hold and pass
   the credential, and it would be readable in its context and transcript.
   API resources already solve this.
