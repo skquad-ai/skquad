@@ -163,7 +163,7 @@ export function chatContextTokens(messages: Message[]): number | null {
   const sorted = sortChatMessages(messages);
   for (let i = sorted.length - 1; i >= 0; i--) {
     const msg = sorted[i];
-    if (msg.from_type !== "agent") continue;
+    if (!isOwnAgentMessage(msg)) continue;
     const value = msg.payload?.context_tokens;
     if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
   }
@@ -238,6 +238,25 @@ export const CHAT_TURN_LOCK_MS = 5 * 60 * 1000;
 // never answered either.
 const TURN_TERMINAL_STATUSES = new Set(["cancelled", "dead", "expired"]);
 
+/** #1191: the agent's own reply. The runtime posts its replies into its own
+ *  thread (addressed to itself); a message another agent sent it with
+ *  send_message is in the thread too, but it is not this agent's reply. */
+export function isOwnAgentMessage(msg: Message): boolean {
+  return msg.from_type === "agent" && msg.from_id === msg.to_agent_id;
+}
+
+/** #1191: a message another agent sent this one (send_message). */
+export function isSquadMateMessage(msg: Message): boolean {
+  return msg.from_type === "agent" && !isOwnAgentMessage(msg);
+}
+
+/** #1191: the name a chat row shows for an agent's message: the sender's
+ *  own name for a squad mate's message, otherwise this agent's name. */
+export function agentSenderName(msg: Message, agentName: string): string {
+  if (!isSquadMateMessage(msg)) return agentName;
+  return msg.from_display || "Another agent";
+}
+
 /** S-262: an *interim* progress reply (S-195 `payload.interim` flag) is
  *  not the end of the agent's turn — more messages are still coming.
  *  Strict boolean check: anything else (missing flag, non-`true` values,
@@ -297,7 +316,7 @@ export function chatQueue(messages: readonly Message[]): ChatQueue {
       if (msg.status === "pending") waiting.push(msg);
       continue;
     }
-    if (msg.from_type !== "agent" || isInterimChatReply(msg)) continue;
+    if (!isOwnAgentMessage(msg) || isInterimChatReply(msg)) continue;
     const answered = msg.correlation_id ? waiting.findIndex((m) => m.id === msg.correlation_id) : waiting.length - 1;
     if (answered >= 0) waiting = waiting.slice(answered + 1);
   }
@@ -314,7 +333,7 @@ export function inAnswerOrder(sorted: readonly Message[]): Message[] {
   const repliedAt = new Map<string, number>();
   sorted.forEach((m, i) => {
     const corr = m.correlation_id;
-    if (m.from_type === "agent" && corr && !isInterimChatReply(m) && !repliedAt.has(corr)) repliedAt.set(corr, times[i]);
+    if (isOwnAgentMessage(m) && corr && !isInterimChatReply(m) && !repliedAt.has(corr)) repliedAt.set(corr, times[i]);
   });
   // A moved message sorts just after the reply it waited for (+0.5 ms).
   let previousTurnEnd = Number.NEGATIVE_INFINITY;

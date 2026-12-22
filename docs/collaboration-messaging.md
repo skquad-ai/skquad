@@ -248,6 +248,20 @@ peer mail carry no correlation so they cannot consume the budget.
 | self-authored | Acked only — never reaches the LLM. |
 | `delegate` / `handoff` | Unchanged: materialized into a task by the control plane; the task loop does the work. |
 
+**Who sent it:** a squad mate's message reaches the model as
+`<skquad_untrusted source="inbox" from="<id>" from_agent="Bob" message_type="consult">`.
+The runtime looks the name up in the squad roster (`unknown squad mate` when
+the sender is not on it), and the system prompt says that such a message was
+written by that squad mate, not by the owner. In the chat history the
+runtime replays, only the agent's own replies are `assistant` turns; earlier
+messages from squad mates are `user` turns with the same label.
+
+**In the web chat:** the agent's thread shows a squad mate's message under
+the sender's name (`from_display`), as an incoming message. Only the agent's
+own replies, which it addresses to itself, count as answers to the owner's
+waiting messages, so a squad mate's reply on the same thread does not
+release the composer.
+
 ## 11. Open Points
 
 - **v2 broker** — move to **NATS** behind the same interface if throughput /

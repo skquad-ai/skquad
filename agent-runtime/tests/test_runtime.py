@@ -2637,6 +2637,73 @@ class A2AReceiveFlowS164Test(unittest.TestCase):
             result = handler.handle_message(user_msg("m-10", "hi"), config)
             self.assertTrue(result.ok)
 
+    MARY = {"id": "agent-mary", "name": "Mary", "role": "reviewer", "status": "idle"}
+
+    def _run_turn(self, tmp, message, history=None, peers=None):
+        config = self._config(tmp)
+        seen = {}
+
+        def fake_completion(**kwargs):
+            seen.update(kwargs)
+            return fake_completion_response("noted")
+
+        client = FakeChatClient(
+            claimed_task=None,
+            messages=[],
+            history=history,
+            peers=[self.MARY] if peers is None else peers,
+        )
+        handler = LLMMessageHandler(completion=fake_completion, client=client)
+        result = handler.handle_message(message, config)
+        self.assertTrue(result.ok)
+        return seen["messages"]
+
+    def test_peer_message_names_its_sender(self):
+        # #1191: the model is told which squad mate wrote the message, and
+        # that it is not from its owner.
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = self._run_turn(tmp, peer_consult("c-9", "can you review PR 12?"))
+
+            current = messages[-1]
+            self.assertEqual(current["role"], "user")
+            self.assertIn('from_agent="Mary"', current["content"])
+            self.assertIn('message_type="consult"', current["content"])
+            self.assertIn("can you review PR 12?", current["content"])
+            self.assertIn(rt.PEER_MESSAGE_NOTE, messages[0]["content"])
+
+    def test_peer_message_from_agent_off_the_roster(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = self._run_turn(
+                tmp, peer_consult("c-10", "hello", sender="agent-gone"), peers=[]
+            )
+
+            self.assertIn(
+                f'from_agent="{rt.UNKNOWN_SQUAD_MATE}"', messages[-1]["content"]
+            )
+
+    def test_history_keeps_squad_mate_messages_apart_from_own_replies(self):
+        # #1191: a squad mate's earlier message is a labeled user entry; only
+        # this agent's own replies replay as assistant.
+        with tempfile.TemporaryDirectory() as tmp:
+            mary_ping = replace(
+                peer_consult("h-2", "build is green", sender="agent-mary"),
+                message_type="ping",
+                status="delivered",
+            )
+            history = [user_msg("h-1", "ask Mary about CI"), mary_ping, agent_msg("h-3", "Mary says CI is green")]
+
+            messages = self._run_turn(tmp, user_msg("m-11", "thanks"), history=history)
+
+            self.assertEqual(
+                [m["role"] for m in messages],
+                ["system", "user", "user", "assistant", "user"],
+            )
+            self.assertEqual(messages[1]["content"], "ask Mary about CI")
+            self.assertIn('from_agent="Mary"', messages[2]["content"])
+            self.assertIn('message_type="ping"', messages[2]["content"])
+            self.assertIn("build is green", messages[2]["content"])
+            self.assertEqual(messages[3]["content"], "Mary says CI is green")
+
 
 class ModelUsedObservabilityTest(unittest.TestCase):
     """WP5 / ADR-0010 Risk 3: the runtime must record which model

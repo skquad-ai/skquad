@@ -4773,3 +4773,11 @@ D
 - Commands: on the merged code, go vet, control-plane tests, chart checks, web tsc and vitest (2494 pass), gosec on config and httpapi; chart RBAC read to confirm no component may create ServiceAccount tokens; internal names; docs freshness.
 - Result: PR opened for the threat-model entry; not merged. Token mode is opt-in: installs on `oidc` render nothing new.
 - Next: review; deploy #1186 with the next image build.
+
+## 2026-12-23 01:17 ACDT — S-504 Agent-to-agent messages name their sender (#1191) (Claude Code)
+- Objective: fix #1191. When Bob messaged Albert with `send_message`, Albert's thread showed the message under "Albert", and Albert's model took it for the owner's unless Bob wrote "Bob here".
+- Cause: the web chat row named every agent-authored message after the page's agent and ignored `from_display`. The runtime labeled a squad mate's message with the sender's ID only (the roster in the prompt has names, no IDs), and replayed earlier squad-mate messages in history as `assistant` turns, i.e. as the agent's own words. `chat.ts` also counted a squad mate's message as this agent's reply, so a consult answer carrying the user's thread id could release the composer early.
+- Files changed: agent-runtime/skquad_runtime/runtime.py (+tests): `from_agent` and `message_type` on the inbox label, a roster note saying such messages come from that squad mate, history roles by sender. web/src/lib/chat.ts (+tests): `isOwnAgentMessage` (agent reply addressed to itself), `isSquadMateMessage`, `agentSenderName`; queue, answer order and context size use own replies only. Agent page chat row shows the sender's name (+jsdom test). docs/collaboration-messaging.md.
+- Commands: agent-runtime unittest (1006 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally); web `npx vitest run` (175 files, 2,507 tests pass), `npx tsc --noEmit` clean. New tests fail on the old code.
+- Result: PR for review. Runtime and web change independently; no API or chart change.
+- Next: review and deploy (agent-runtime image and web) by Sherlock.

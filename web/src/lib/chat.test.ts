@@ -25,10 +25,12 @@ import {
   chatTaskLifecycle,
   chatQueue,
   inAnswerOrder,
+  agentSenderName,
+  isSquadMateMessage,
 } from "./chat";
 
 function message(overrides: Partial<Message> = {}): Message {
-  return {
+  const msg: Message = {
     id: "m-1",
     from_type: "user",
     from_id: "u-1",
@@ -39,6 +41,10 @@ function message(overrides: Partial<Message> = {}): Message {
     created_at: "2026-09-25T00:00:00Z",
     ...overrides,
   };
+  // An agent message is the agent's own reply (addressed to itself) unless
+  // the test names another sender (#1191).
+  if (msg.from_type === "agent" && overrides.from_id === undefined) msg.from_id = msg.to_agent_id;
+  return msg;
 }
 
 // S-265: the runtime posts a terminal closure with payload.turn_error
@@ -722,5 +728,39 @@ describe("inAnswerOrder", () => {
       message({ id: "a1", from_type: "agent", correlation_id: "u1", created_at: at("02:00") }),
     ];
     expect(ids(inAnswerOrder(sorted))).toEqual(["u1", "u2", "a1"]);
+  });
+});
+
+// #1191: a message another agent sent this one (send_message) sits in the
+// thread, but it is the squad mate's, not this agent's reply.
+describe("squad mate messages", () => {
+  const fromBob = (overrides: Partial<Message> = {}) =>
+    message({ from_type: "agent", from_id: "a-bob", from_display: "Bob", type: "consult", ...overrides });
+
+  it("names the squad mate who sent it", () => {
+    expect(isSquadMateMessage(fromBob())).toBe(true);
+    expect(agentSenderName(fromBob(), "Albert")).toBe("Bob");
+    expect(agentSenderName(fromBob({ from_display: undefined }), "Albert")).toBe("Another agent");
+  });
+
+  it("keeps this agent's name on its own replies", () => {
+    const own = message({ from_type: "agent", from_display: "Albert" });
+    expect(isSquadMateMessage(own)).toBe(false);
+    expect(agentSenderName(own, "Albert")).toBe("Albert");
+  });
+
+  it("does not count as this agent's answer to a waiting message", () => {
+    const ask = message({ id: "u1", status: "pending", created_at: "2026-09-28T00:00:00Z" });
+    // send_message keeps the thread id, so a consult answer can carry the
+    // id of the user's message.
+    const bobAnswer = fromBob({ id: "b1", type: "reply", correlation_id: "u1", created_at: "2026-09-28T00:01:00Z" });
+    expect(chatQueue([ask, bobAnswer]).answering?.id).toBe("u1");
+    expect(agentTurnPending([ask, bobAnswer], Date.parse("2026-09-28T00:01:30Z"))).toBe(true);
+  });
+
+  it("does not supply the context size", () => {
+    const own = message({ id: "a1", from_type: "agent", payload: { context_tokens: 1200 }, created_at: "2026-09-28T00:00:00Z" });
+    const bob = fromBob({ id: "b1", payload: { context_tokens: 9999 }, created_at: "2026-09-28T00:01:00Z" });
+    expect(chatContextTokens([own, bob])).toBe(1200);
   });
 });

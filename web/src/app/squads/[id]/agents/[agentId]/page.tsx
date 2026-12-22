@@ -58,6 +58,7 @@ import {
 } from "../../../../../lib/api";
 import { formatRelativeTime, leaseState, orText, plural } from "../../../../../lib/format";
 import {
+  agentSenderName,
   agentTurnPending,
   chatQueue,
   inAnswerOrder,
@@ -1958,8 +1959,8 @@ function initials(name: string): string {
 // SonarQube S3776/S3358 (2026-10-16): extracted from ChatThread's render loop.
 // Per-message derivations are plain statements here; the name variant uses
 // a small helper instead of nested ternaries inside JSX.
-function headName(fromUser: boolean, isMe: boolean, senderName: string, agentName: string): string {
-  if (!fromUser) return agentName;
+function headName(fromUser: boolean, isMe: boolean, senderName: string): string {
+  if (!fromUser) return senderName;
   return isMe ? "You" : senderName;
 }
 
@@ -2008,7 +2009,8 @@ function ChatMessageRow({
   // agent — no longer borrow your avatar and "You" label.
   const attribution = chatSenderAttribution(msg, user);
   const isMe = fromUser && attribution.isMe;
-  const senderName = fromUser ? attribution.name : agentName;
+  // #1191: a message another agent sent this one shows that agent's name.
+  const senderName = fromUser ? attribution.name : agentSenderName(msg, agentName);
   // S-265: LLM turn-failure closure gets distinct error styling.
   const turnError = !fromUser && isTurnErrorMessage(msg);
   const toolCalls = fromUser ? [] : chatToolCalls(msg);
@@ -2017,7 +2019,7 @@ function ChatMessageRow({
   // S-189: content-derived stable keys for tool calls (no natural ids;
   // list is static message history).
   const callKeys = uniqueContentKeys(toolCalls, (c) => `${msg.id}|${c.name}|${JSON.stringify(c.arguments)}`);
-  const displayName = headName(fromUser, isMe, senderName, agentName);
+  const displayName = headName(fromUser, isMe, senderName);
   // S-416 (design board): your own message is a plain bubble on the right;
   // its time is the tooltip. Another person's message keeps their name, and
   // a cancelled one says so.

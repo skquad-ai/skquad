@@ -378,6 +378,18 @@ TURN_CONTINUE_TOOLS = "continue_tools"
 TURN_CONTINUE_NUDGE = "continue_nudge"
 TURN_FINAL = "final"
 TURN_CANCELLED_SUMMARY = "turn cancelled by user"
+# #1191: the from_agent label of a message from an agent that is not on
+# the roster (roster fetch failed, or the sender left the squad).
+UNKNOWN_SQUAD_MATE = "unknown squad mate"
+# #1191: appended after the roster, so the model reads a squad mate's
+# message as theirs and not as its owner's.
+PEER_MESSAGE_NOTE = (
+    "A message wrapped in <skquad_untrusted source=\"inbox\" from_agent=\"...\"> "
+    "was written by that squad mate, not by your owner or any other person. "
+    "When you mention it, say who sent it. Your reply to a consult goes back "
+    "to the squad mate who asked; to answer a ping or a reply, or to reach "
+    "anyone else, use send_message."
+)
 
 class NoToolCallContinue(NamedTuple):
     """S-189: typed signal that the no-tool-call nudge path wants the loop to continue.
@@ -2078,6 +2090,24 @@ class LLMMessageHandler:
         self._peers_expires = now + 60.0
         return peers
 
+    def _sender_name(self, message: RuntimeMessage, config: BootstrapConfig) -> str:
+        """#1191: the squad-mate name of an agent message's sender, from the
+        cached roster; empty for other senders or an agent not on it."""
+        if message.from_type != "agent" or not message.from_id:
+            return ""
+        for peer in self._squad_roster(config):
+            if str(peer.get("id", "")) == message.from_id:
+                return str(peer.get("name", "") or "")
+        return ""
+
+    def _is_peer_message(self, message: RuntimeMessage, config: BootstrapConfig) -> bool:
+        """#1191: written by another agent, not this agent's own reply."""
+        return (
+            message.from_type == "agent"
+            and bool(message.from_id)
+            and message.from_id != config.agent_id
+        )
+
     def _control_plane(self, config: BootstrapConfig) -> "ControlPlaneClient":
         if self._client is not None:
             return self._client
@@ -2120,7 +2150,7 @@ class LLMMessageHandler:
         # inbox runner fails the message loudly rather than answering from
         # a degraded prompt (ADR-0011 D4).
         prompted = PromptedRuntime(config)
-        message = self._with_trust_label(message)
+        message = self._with_trust_label(message, self._sender_name(message, config))
 
         ready, virtual_key, model = self._chat_prerequisites(message, config)
         if ready is not None:
@@ -2189,13 +2219,19 @@ class LLMMessageHandler:
         )
 
     @staticmethod
-    def _with_trust_label(message: RuntimeMessage) -> RuntimeMessage:
+    def _with_trust_label(message: RuntimeMessage, sender_name: str = "") -> RuntimeMessage:
         """Wrap the inbox message text in the untrusted label (WP3).
 
         Applied once (idempotent via the ``_skquad_trusted`` payload flag)
         so re-reads of the same message never double-wrap. The ``from``
         attribute carries the producing principal exactly as the control
         plane reported it (e.g. ``agent:xyz``, ``user:...``).
+
+        A message from another agent also says who sent it: ``from_agent``
+        is the sender's name (``sender_name``, looked up in the squad
+        roster) and ``message_type`` is consult, ping or reply. Without
+        the name the model only sees an ID, and takes the message for
+        its owner's (#1191).
         """
         if message.payload.get("_skquad_trusted"):
             return message
@@ -2217,9 +2253,13 @@ class LLMMessageHandler:
                 text, **{"from": message.from_id or "unknown"}
             )
         else:
-            labeled["message"] = wrap_untrusted(
-                text, "inbox", **{"from": message.from_id or message.from_type or "unknown"}
-            )
+            attrs: dict[str, object] = {
+                "from": message.from_id or message.from_type or "unknown"
+            }
+            if message.from_type == "agent":
+                attrs["from_agent"] = sender_name or UNKNOWN_SQUAD_MATE
+                attrs["message_type"] = message.message_type or "consult"
+            labeled["message"] = wrap_untrusted(text, "inbox", **attrs)
         labeled["_skquad_trusted"] = True
         # S-189/S5886: dataclasses.replace() is typed as returning a
         # generic DataclassInstance; assert the concrete type back.
@@ -2896,7 +2936,10 @@ class LLMMessageHandler:
             + (f" ({p.get('role')})" if p.get("role") else "")
             for p in roster
         )
-        return "\n\nSquad mates you can message with send_message: " + names
+        return (
+            "\n\nSquad mates you can message with send_message: " + names
+            + "\n\n" + PEER_MESSAGE_NOTE
+        )
 
     def _current_user_content(self, message: RuntimeMessage, config: BootstrapConfig, model: str) -> object:
         """S-200: current turn content, with base64 image parts when the
@@ -2923,6 +2966,22 @@ class LLMMessageHandler:
                 model,
             )
         return current_content
+
+    def _history_entry(
+        self, item: RuntimeMessage, config: BootstrapConfig
+    ) -> dict[str, object]:
+        """One prior message as an LLM chat entry.
+
+        #1191: only this agent's own replies are ``assistant``. A squad
+        mate's message is a ``user`` entry labeled with its sender, as the
+        current message is; replaying it as ``assistant`` told the model it
+        had written its squad mate's words itself.
+        """
+        if self._is_peer_message(item, config):
+            labeled = self._with_trust_label(item, self._sender_name(item, config))
+            return {"role": "user", "content": str(labeled.payload.get("message", ""))}
+        role = "user" if item.from_type == "user" else "assistant"
+        return {"role": role, "content": str(item.payload.get("message", ""))}
 
     def _build_chat_messages(
         self,
@@ -2954,8 +3013,7 @@ class LLMMessageHandler:
             {"role": "system", "content": system_content}
         ]
         for item in prior:
-            role = "user" if item.from_type == "user" else "assistant"
-            chat.append({"role": role, "content": str(item.payload.get("message", ""))})
+            chat.append(self._history_entry(item, config))
         chat.append(
             {"role": "user", "content": self._current_user_content(message, config, model)}
         )

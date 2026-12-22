@@ -971,6 +971,19 @@ describe("chat thread", () => {
     expect(screen.getByText("done!").closest(".chat-row")).toHaveClass("theirs");
   });
 
+  it("#1191: a message from a squad mate carries the squad mate's name, not this agent's", async () => {
+    env.chat = [
+      chatMsg("c1", "agent", "Bob here: please relay this", { from_id: "ag-bob", from_display: "Bob", type: "consult" }),
+      chatMsg("c2", "agent", "relayed", { from_display: "coder" }),
+    ];
+    render(<AgentProfilePage />);
+    const bobRow = (await screen.findByText("Bob here: please relay this")).closest(".chat-row") as HTMLElement;
+    expect(bobRow).toHaveClass("theirs");
+    expect(within(bobRow).getByText("Bob", { selector: ".chat-name" })).toBeInTheDocument();
+    const ownRow = screen.getByText("relayed").closest(".chat-row") as HTMLElement;
+    expect(within(ownRow).getByText("coder", { selector: ".chat-name" })).toBeInTheDocument();
+  });
+
   it("S-416: a turn's tool calls fold into one Ran-N-tools line", async () => {
     env.chat = [
       chatMsg("c2", "agent", "checked", {
