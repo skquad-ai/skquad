@@ -4782,6 +4782,33 @@ D
 - Result: PR for review. Runtime and web change independently; no API or chart change.
 - Next: review and deploy (agent-runtime image and web) by Sherlock.
 
+## 2026-12-23 02:32 ACDT — S-441 Image scan: ignore npm's bundled http-cache-semantics in agent-full (Claude Code)
+- Objective: Image scan has failed on main since 2026-12-22 14:07 UTC (runs 51077790765, 51080451871, 51098166715). The only finding is in skquad-agent-full: GHSA-f27v-pv5m-c5g6 (CVE-2026-93750, High, fixed in 4.3.0) in http-cache-semantics 4.2.0 under /usr/local/lib/node_modules/npm/. The advisory dates from 2026-09; GitHub updated it 2026-12-21 18:23 UTC. The scheduled scan at 2026-12-22 00:59 UTC used the 2026-12-21 Grype DB and passed; the 2026-12-22 DB flags it. No image or code change caused it.
+- Files changed: .grype.yaml: an ignore pinned to the advisory, the package version and npm's folder, with the reason. npm uses the package only through make-fetch-happen, for its own cache in the agent's ~/.npm; the advisory needs a cache shared between clients. npm 10.9.11 (Node 22) still bundles 4.2.0; npm 11.21.3 and 12.2.3 bundle 4.3.0.
+- Commands: gh run view --log-failed; the Grype report artifacts of the failing and the last passing run; GitHub advisory API; package-lock.json of npm v10.9.11, v11.21.3, v12.2.3 and main.
+- Result: PR for review; the PR's own Image scan run tests the ignore.
+- Next: review and merge by Sherlock. No deploy: CI config only.
+## 2026-12-23 02:36 ACDT — S-505 Sonar: nullish coalescing in agentSenderName
+- Objective: clear the 1 open SonarQube issue on main ec4096a2 (typescript:S6606, quality gate ERROR). Behaviour unchanged.
+- Files changed: web/src/lib/chat.ts (+test). `agentSenderName` no longer uses `msg.from_display || "Another agent"`; it falls back to "Another agent" with an explicit check. A plain `??` would have shown an empty name for `""`, while actorDisplay treats an empty display name as no name. The test adds the `""` case.
+- Commands:
+  - web: sonarjs eslint on chat.ts, `npx tsc --noEmit`, `npx vitest run`.
+  - control-plane and operator: `go vet ./...`, `go test ./...`, gocognit.
+  - agent-runtime unittest.
+- Result:
+  - web: eslint clean, tsc clean, 175 files and 2,507 tests pass.
+  - Go: all pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 03:03 ACDT — S-506 Agents stop making up a squad mate's answer (Claude Code)
+- Objective: in the S-504 live check, runner consulted checker with send_message and wrote "Checker replied: ..." in the same reply, about 20 s before checker answered. When the real answer arrived, runner's next turn repeated it as its own words.
+- Cause: the send_message result said only "sent consult message to checker (message <id>)"; nothing told the model the answer comes later. One reply held both the "I will wait" note and the invented answer, so the S-195 continue nudge was not involved.
+- Files changed: agent-runtime/skquad_runtime/builtin_tools.py (+tests): the result says what happens next (consult: not answered yet, arrives as a new message in a new turn, do not guess or report it; delegate: not started; ping/reply: no answer expected); the description says the result never holds the answer. runtime.py: the roster note says a reply is the answer to the agent's own consult, to pass on to the owner naming who gave it. docs/collaboration-messaging.md.
+- Commands: agent-runtime unittest (1009 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally).
+- Result: PR for review; agent-runtime image only. Prompt text, so the live check (runner -> checker) is the real test.
+- Next: review and agent-runtime deploy by Sherlock, then the live check.
+
 ## 2026-12-23 02:44 ACDT — S-459: ADR-0033, built-in tools that reach the internet run in the tool gateway (Claude Code)
 - Objective: Ross re-scoped S-459 (ADR-0029 rule 1: the control plane's own calls go out directly; agent-steered traffic takes a governed path). Item 4 moves web_search and the wait_for polls to the tool gateway and drops the CP's direct web_fetch path. Design agreed with Sherlock first, with his five additions: the via=cp-on-behalf audit marker, a strict on-behalf body, one netguard check, hash-only query audit, rate-limit and grant-revoked kept out of the failure count. It also retires the agent-supplied wait_for bearer, which is stored in plain text in waits.bearer. Ross decided installs without a gateway stay supported (degraded condition, three tools unavailable).
 - Files changed: docs/adr/0033-internet-tools-in-tool-gateway.md (new), docs/adr/README.md (index row), WORKLOG.md.

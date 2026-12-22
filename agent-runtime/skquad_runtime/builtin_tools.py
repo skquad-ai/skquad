@@ -1119,7 +1119,11 @@ class SendMessageTool:
                         "interrupted and answers when it becomes free. "
                         "consult asks a question (answered asynchronously), "
                         "delegate hands over work (creates a task for the "
-                        "recipient), ping is a notification."
+                        "recipient), ping is a notification. The call "
+                        "returns as soon as the message is queued: its "
+                        "result never contains the recipient's answer. "
+                        "An answer to a consult arrives later as a new "
+                        "message, in a new turn."
                     ),
                     "parameters": {
                         "type": "object",
@@ -1235,13 +1239,37 @@ class SendMessageTool:
         if err:
             return ToolResult(content=f"send_message: {err}", ok=False)
         message_id = str(data.get("id", "")) if isinstance(data, dict) else ""
+        name = str(resolved.get("name", target))
         return ToolResult(
             content=(
-                f"sent {mtype} message to {resolved.get('name', target)}"
+                f"sent {mtype} message to {name}"
                 + (f" (message {message_id})" if message_id else "")
+                + ". "
+                + self._after_send_note(mtype, name)
             ),
             ok=True,
         )
+
+    @staticmethod
+    def _after_send_note(mtype: str, name: str) -> str:
+        """S-506: what happens next, so the model does not invent an answer.
+
+        A model told only "sent" sometimes wrote "<name> replied: ..." in
+        the same reply, before the squad mate had read the message.
+        """
+        if mtype == "consult":
+            return (
+                f"{name} has not answered yet. The answer arrives later as a "
+                "new message, and you get a new turn to read it. Do not guess "
+                f"or report {name}'s answer now: say that you asked {name} and "
+                "will pass on the answer when it arrives."
+            )
+        if mtype == "delegate":
+            return (
+                f"{name} gets the work as a task and has not started it yet. "
+                "Do not report results now."
+            )
+        return f"No answer is expected from {name}."
 
     # -- control-plane round trips -------------------------------------------
 

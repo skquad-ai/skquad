@@ -867,6 +867,31 @@ class SendMessageToolTests(BuiltinToolsTestBase):
         assert "correlation_id" not in captured["post_body"]
         assert "Mary" in result.content
 
+    def _sent(self, arguments):
+        tool = bt.SendMessageTool({}, self.ctx(credential="cred-a2a"))
+        with self.patch_http(self.fake_urlopen({})):
+            return tool.invoke(ToolCall(id="c1", name="send_message", arguments=arguments), None)
+
+    def test_consult_result_says_the_answer_comes_later_s506(self):
+        # S-506: told only "sent", a model wrote "Mary replied: ..." before
+        # Mary had read the message.
+        result = self._sent({"target_agent": "mary", "message": "who wrote this?"})
+        assert result.ok is True
+        assert result.content.startswith("sent consult message to Mary (message msg-1). ")
+        assert "Mary has not answered yet" in result.content
+        assert "Do not guess or report Mary's answer now" in result.content
+
+    def test_ping_and_delegate_results_s506(self):
+        ping = self._sent({"target_agent": "mary", "message": "fyi", "type": "ping"})
+        assert ping.content.endswith("No answer is expected from Mary.")
+        delegate = self._sent({"target_agent": "mary", "message": "do X", "type": "delegate"})
+        assert "has not started it yet" in delegate.content
+
+    def test_description_says_the_result_has_no_answer_s506(self):
+        tool = bt.SendMessageTool({}, self.ctx())
+        description = tool.tools()[0]["function"]["description"]
+        assert "never contains the recipient's answer" in description
+
     def test_consult_timeout_seconds_passthrough_s173(self):
         tool = bt.SendMessageTool({}, self.ctx(credential="cred-a2a"))
         captured = {}
