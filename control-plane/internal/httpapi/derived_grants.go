@@ -98,6 +98,8 @@ func (s *Server) searchGrantConfig(base json.RawMessage, cfg *domain.BuiltinTool
 	if policyMax := policyInt(cfg.Policy, "maxResults"); policyMax > 0 {
 		maxResults = policyMax
 	}
+	// The tool policy uses camelCase (timeoutSeconds, maxResults); the
+	// gateway's search driver reads these snake_case names.
 	merged["provider"] = provider
 	merged["timeout_seconds"] = int(timeout.Seconds())
 	merged["max_results"] = maxResults

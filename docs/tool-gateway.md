@@ -611,6 +611,10 @@ two system resources, each with a resource type of its own (migration
   while the agent holds the built-in grant, the tool's platform flag is on
   and the resource is active. Revoking the built-in grant or turning the
   tool off reaches the gateway within its policy TTL.
+- So these grants never appear in an agent's resource permissions
+  (`/agents/{id}/permissions`). To see why an agent may search or poll,
+  look at its built-in tool grants and the tool's platform flag: they are
+  the only source.
 - The gateway matches grants by type per route. `/v1/web/fetch` matches
   `web`, so a `search` or `wait` grant never opens `web_fetch`.
 - Grant requests on either resource are refused (409
