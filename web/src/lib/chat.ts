@@ -254,7 +254,9 @@ export function isSquadMateMessage(msg: Message): boolean {
  *  own name for a squad mate's message, otherwise this agent's name. */
 export function agentSenderName(msg: Message, agentName: string): string {
   if (!isSquadMateMessage(msg)) return agentName;
-  return msg.from_display || "Another agent";
+  // An empty display name is no name, as in actorDisplay.
+  if (!msg.from_display) return "Another agent";
+  return msg.from_display;
 }
 
 /** S-262: an *interim* progress reply (S-195 `payload.interim` flag) is

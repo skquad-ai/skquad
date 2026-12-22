@@ -741,6 +741,7 @@ describe("squad mate messages", () => {
     expect(isSquadMateMessage(fromBob())).toBe(true);
     expect(agentSenderName(fromBob(), "Albert")).toBe("Bob");
     expect(agentSenderName(fromBob({ from_display: undefined }), "Albert")).toBe("Another agent");
+    expect(agentSenderName(fromBob({ from_display: "" }), "Albert")).toBe("Another agent");
   });
 
   it("keeps this agent's name on its own replies", () => {

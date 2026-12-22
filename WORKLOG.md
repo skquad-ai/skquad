@@ -4781,3 +4781,16 @@ D
 - Commands: agent-runtime unittest (1006 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally); web `npx vitest run` (175 files, 2,507 tests pass), `npx tsc --noEmit` clean. New tests fail on the old code.
 - Result: PR for review. Runtime and web change independently; no API or chart change.
 - Next: review and deploy (agent-runtime image and web) by Sherlock.
+
+## 2026-12-23 02:36 ACDT — S-505 Sonar: nullish coalescing in agentSenderName
+- Objective: clear the 1 open SonarQube issue on main ec4096a2 (typescript:S6606, quality gate ERROR). Behaviour unchanged.
+- Files changed: web/src/lib/chat.ts (+test). `agentSenderName` no longer uses `msg.from_display || "Another agent"`; it falls back to "Another agent" with an explicit check. A plain `??` would have shown an empty name for `""`, while actorDisplay treats an empty display name as no name. The test adds the `""` case.
+- Commands:
+  - web: sonarjs eslint on chat.ts, `npx tsc --noEmit`, `npx vitest run`.
+  - control-plane and operator: `go vet ./...`, `go test ./...`, gocognit.
+  - agent-runtime unittest.
+- Result:
+  - web: eslint clean, tsc clean, 175 files and 2,507 tests pass.
+  - Go: all pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
