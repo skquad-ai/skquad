@@ -47,6 +47,8 @@ type callAudit struct {
 	// detail, when set, rewrites the detail of every event (mcp audits
 	// a JSON object of the tool, args size and reason).
 	detail func(string) string
+	// via and waitID mark a poll made on the agent's behalf (ADR-0033).
+	via, waitID string
 }
 
 func (s *Server) newCallAudit(resource, operation string) *callAudit {
@@ -67,6 +69,8 @@ func (c *callAudit) emit(decision string, code int, detail string) {
 		StatusCode: code,
 		LatencyMS:  time.Since(c.start).Milliseconds(),
 		Detail:     detail,
+		Via:        c.via,
+		WaitID:     c.waitID,
 	})
 }
 

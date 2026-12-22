@@ -29,6 +29,12 @@ type Event struct {
 	StatusCode int       `json:"status_code"`
 	LatencyMS  int64     `json:"latency_ms"`
 	Detail     string    `json:"detail,omitempty"`
+	// Via marks a call made for the agent without the agent acting at
+	// that time: "cp-on-behalf" is a wait_for poll the control plane
+	// scheduled. Empty for the agent's own calls.
+	Via string `json:"via,omitempty"`
+	// WaitID names the wait a cp-on-behalf poll belongs to.
+	WaitID string `json:"wait_id,omitempty"`
 }
 
 // Emitter sinks audit events. Implementations must be safe for concurrent

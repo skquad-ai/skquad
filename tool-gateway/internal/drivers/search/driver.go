@@ -30,6 +30,7 @@ import (
 
 	"github.com/skquad-ai/skquad/shared/search"
 	"github.com/skquad-ai/skquad/tool-gateway/internal/drivers"
+	"github.com/skquad-ai/skquad/tool-gateway/internal/ratelimit"
 )
 
 const (
@@ -118,7 +119,7 @@ type auditDetail struct {
 // Driver performs governed web searches.
 type Driver struct {
 	providers map[string]search.Provider
-	limits    *rateLimiters
+	limits    *ratelimit.Limiters
 }
 
 // New builds a search driver. DuckDuckGo is always available; Brave and
@@ -139,7 +140,7 @@ func New(keys Keys) *Driver {
 
 // NewWithProviders builds a driver over the given providers (tests).
 func NewWithProviders(providers map[string]search.Provider) *Driver {
-	return &Driver{providers: providers, limits: newRateLimiters()}
+	return &Driver{providers: providers, limits: ratelimit.New()}
 }
 
 // Name implements drivers.Driver.
@@ -180,7 +181,7 @@ func (d *Driver) Handle(ctx context.Context, req *drivers.Request) (*drivers.Res
 	if req.Agent != nil {
 		agentID = req.Agent.AgentID
 	}
-	if pol.RatePerMin > 0 && !d.limits.allow(agentID+"\x00"+req.Resource, pol.RatePerMin, time.Now()) {
+	if pol.RatePerMin > 0 && !d.limits.Allow(ratelimit.Key(agentID, req.Resource), pol.RatePerMin, time.Now()) {
 		return nil, drivers.Denied("rate_limited")
 	}
 	maxResults := pol.MaxResults

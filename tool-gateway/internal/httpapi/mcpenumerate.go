@@ -77,6 +77,29 @@ type mcpEnumerateRequest struct {
 	AllowPrivate bool `json:"allow_private"`
 }
 
+// internalCaller checks the trusted-internal token (fail-closed): a
+// configured secret is required and compared in constant time. It
+// writes the refusal and returns false when the caller is not the
+// control plane.
+func (s *Server) internalCaller(w http.ResponseWriter, r *http.Request, emit emitFunc) bool {
+	expected := strings.TrimSpace(s.deps.InternalToken)
+	if expected == "" {
+		emit(audit.DecisionDeny, http.StatusServiceUnavailable, "internal_unconfigured")
+		writeError(w, http.StatusServiceUnavailable, "internal_unconfigured", "internal endpoint token is not configured")
+		return false
+	}
+	actual := strings.TrimSpace(r.Header.Get(InternalTokenHeader))
+	if actual == "" {
+		actual = strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	}
+	if actual == "" || subtle.ConstantTimeCompare([]byte(actual), []byte(expected)) != 1 {
+		emit(audit.DecisionDeny, http.StatusUnauthorized, "internal_token_invalid")
+		writeError(w, http.StatusUnauthorized, "unauthorized", "internal token is missing or invalid")
+		return false
+	}
+	return true
+}
+
 // handleMCPEnumerate performs CP-delegated enumeration of an upstream
 // MCP server. Audit records resource id, tool count and hash — never
 // the credential, never the schemas.
@@ -107,19 +130,7 @@ func (s *Server) handleMCPEnumerate(w http.ResponseWriter, r *http.Request) {
 
 	// 1. Internal auth (fail-closed): a configured secret is
 	//    required; constant-time compare; missing/invalid → 401.
-	expected := strings.TrimSpace(s.deps.InternalToken)
-	if expected == "" {
-		emit("mcp", audit.DecisionDeny, http.StatusServiceUnavailable, "internal_unconfigured")
-		writeError(w, http.StatusServiceUnavailable, "internal_unconfigured", "internal endpoint token is not configured")
-		return
-	}
-	actual := strings.TrimSpace(r.Header.Get(InternalTokenHeader))
-	if actual == "" {
-		actual = strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-	}
-	if actual == "" || subtle.ConstantTimeCompare([]byte(actual), []byte(expected)) != 1 {
-		emit("mcp", audit.DecisionDeny, http.StatusUnauthorized, "internal_token_invalid")
-		writeError(w, http.StatusUnauthorized, "unauthorized", "internal token is missing or invalid")
+	if !s.internalCaller(w, r, emitMCP) {
 		return
 	}
 

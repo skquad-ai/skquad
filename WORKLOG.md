@@ -4846,3 +4846,10 @@ D
 - Commands: gofmt, go vet and the full tool-gateway suite in two parallel parts; gosec at -severity high (as CI) plus a full scan of the new packages; every step of the Helm CI job run locally; renders with and without per-agent browsers.
 - Result: all pass. The audit holds the provider, query length, SHA-256 and result count, never the query text; failed calls log a fixed detail because provider errors carry the query in their URL. The chart only adds optional env vars and an annotation, so it is safe ahead of the image.
 - Next: review; step 1c (the wait-poll on-behalf route).
+
+## 2026-12-23 03:50 ACDT — S-459: ADR-0033 step 1c, wait polls through the tool gateway (Claude Code)
+- Objective: the gateway can run a wait_for poll as the agent's call, for the control plane (ADR-0033 D3). The control plane still polls itself; step 2 switches it over behind a flag.
+- Files changed: tool-gateway/internal/httpapi/fetchonbehalf.go (+ tests): POST /internal/v1/web/fetch-on-behalf behind the internal token, strict body, wait grant, per-agent wait bucket across both drivers, web driver or rest driver with resource_id, refusals the control plane can act on (no_grant / confirmation_required disable, rate_limited skips); mcpenumerate.go shares the internal token check; audit.Event gains via and wait_id; new internal/ratelimit package, used by the search driver in place of its copy; boundary fence test covers the route; docs/tool-gateway.md §6.1c; ADR-0033 D3 wording on the listener corrected (one listener, guarded by the internal token).
+- Commands: gofmt, go vet, full tool-gateway suite in two parallel parts, gosec at -severity high.
+- Result: all pass. Every poll, refused or not, is audited with via=cp-on-behalf and the wait id, without the URL.
+- Next: open the PR once step 1b (#1200) has merged; then step 2 (control-plane facades behind SKQUAD_WEBSEARCH_VIA_GATEWAY / SKQUAD_WAITFOR_VIA_GATEWAY).

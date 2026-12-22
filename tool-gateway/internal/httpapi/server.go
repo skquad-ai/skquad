@@ -17,6 +17,7 @@
 //	                              confirmed; otherwise 503
 //	GET  /internal/verify-boundary  cached boundary fence state (S-364)
 //	POST /internal/mcp/enumerate  CP-only upstream MCP tool enumeration (TG-5 B1)
+//	POST /internal/v1/web/fetch-on-behalf  CP-only wait_for poll as the agent (ADR-0033)
 //	POST /v1/echo                 pipeline-proving driver
 //	POST /v1/web/search           web_search (`search` grant, ADR-0033)
 package httpapi
@@ -40,6 +41,7 @@ import (
 	"github.com/skquad-ai/skquad/tool-gateway/internal/drivers/git"
 	searchdriver "github.com/skquad-ai/skquad/tool-gateway/internal/drivers/search"
 	"github.com/skquad-ai/skquad/tool-gateway/internal/policy"
+	"github.com/skquad-ai/skquad/tool-gateway/internal/ratelimit"
 	"github.com/skquad-ai/skquad/tool-gateway/internal/usage"
 )
 
@@ -77,6 +79,9 @@ type Deps struct {
 type Server struct {
 	deps Deps
 	mux  *http.ServeMux
+	// waitLimits is the per-agent bucket for wait_for polls, across
+	// both drivers a poll can use (ADR-0033 D3).
+	waitLimits *ratelimit.Limiters
 }
 
 // healthzPaths are exempt from the kill switch.
@@ -96,7 +101,7 @@ func New(deps Deps) *Server {
 	if deps.Boundary == nil {
 		deps.Boundary = boundary.NoneVerifier{} // fail closed
 	}
-	s := &Server{deps: deps, mux: http.NewServeMux()}
+	s := &Server{deps: deps, mux: http.NewServeMux(), waitLimits: ratelimit.New()}
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("GET /readyz", s.handleReadyz)
 	s.mux.HandleFunc("GET /internal/verify-boundary", s.handleVerifyBoundary)
@@ -115,6 +120,7 @@ func New(deps Deps) *Server {
 	// (registration-time tool snapshot + drift hash). Internal-only:
 	// requires the shared internal token, never agent-facing.
 	s.mux.HandleFunc("POST /internal/mcp/enumerate", s.handleMCPEnumerate)
+	s.mux.HandleFunc("POST /internal/v1/web/fetch-on-behalf", s.handleFetchOnBehalf)
 	// TG-4b: git smart-HTTP proxy (clone/fetch/push). GET and POST,
 	// trailing path is "<org>/<repo>.git/<service>" (+ query).
 	s.mux.HandleFunc("GET /git/{resourceID}/{trailing...}", s.handleGitProxy)

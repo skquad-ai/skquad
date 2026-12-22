@@ -320,7 +320,8 @@ explicitly granted object — never an implicit hole.
   >   that window just resets the streak.
   > - **Dispatch gate:** every tool dispatch route
   >   (`/v1/echo`, `/v1/web/fetch`, `/v1/web/search`, `/v1/rest/*`, `/v1/mcp/*/call`,
-  >   `/v1/ssh/*`, `/git/*`, `/internal/mcp/enumerate`) also refuses with
+  >   `/v1/ssh/*`, `/git/*`, `/internal/mcp/enumerate`,
+  >   `/internal/v1/web/fetch-on-behalf`) also refuses with
   >   `503 {"error":"boundary_unconfirmed"}` while the fence is
   >   unconfirmed, right after the kill switch and before authn. Readiness
   >   only takes the pod out of the Service; this also covers kept-alive
@@ -646,6 +647,46 @@ provider code is shared with the control plane (`shared/search`).
   failed call logs a fixed detail, because provider errors can carry the
   query in their URL. The hash ties a call to a query someone already
   has; it does not hide short or common queries.
+
+### 6.1c Wait polls on behalf of an agent ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md))
+
+`POST /internal/v1/web/fetch-on-behalf` runs one `wait_for` poll as the
+agent's call. The control plane keeps the waits, their schedule and the
+wake; only the GET runs here.
+
+- **Caller:** the control plane, with the internal token
+  (`X-Skquad-Internal-Token`), as for `/internal/mcp/enumerate`. An
+  agent's own credential is refused.
+- **Request:** exactly `{agent_id, wait_id, url, resource_id?}`. Unknown
+  fields are refused, so no header, method, body or credential can be
+  passed through.
+- **Grant:** the agent's policy snapshot must hold a `wait` grant (the
+  derived grant on `system-wait`, §6.1a). A `web` grant does not count.
+- **Without `resource_id`:** the web driver fetches `url` under the
+  `system-wait` config: public addresses only, the deny lists, 1 MiB, 10 s.
+  Like `web_fetch`, it follows up to 3 redirects.
+- **With `resource_id`:** `url` is a path under the API resource's
+  `base_url`. The agent needs a `rest` grant to that resource. The rest
+  driver sends a GET of the path, adds the resource's credential and
+  applies its policy, its own rate limit included. A resource that needs
+  owner approval per call cannot be polled.
+- **Rate:** every poll counts against one per-agent bucket on
+  `system-wait` (`rate_per_min`), whichever driver runs it.
+- **Answer:** `200 {"status", "bodyB64", "truncated"}` for any upstream
+  status; the wait's condition decides what it means. The refusals tell
+  the control plane what to do with the wait:
+
+  | Answer | Meaning | The wait |
+  |---|---|---|
+  | `403 no_grant` | no `wait` grant, or no grant to `resource_id` | disabled |
+  | `403 confirmation_required` | the resource needs approval per call | disabled |
+  | `429 rate_limited` | over the agent's wait rate or the resource's rate | poll skipped, not a failure |
+  | anything else | blocked address, upstream error, policy unavailable | counts toward 5 failures in a row |
+
+- **Audit:** every poll, refused or not, is the agent's call with
+  `via: "cp-on-behalf"` and the `wait_id`, so a skipped poll is visible.
+  The URL is not logged; a failed fetch logs the fixed detail
+  `fetch_failed`.
 
 ### 6.2 `rest` driver
 

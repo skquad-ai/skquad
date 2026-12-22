@@ -80,9 +80,11 @@ sign-in) still go out directly (ADR-0029 rule 1).
 
 - The schedule, the stored state and the wake path are platform data and
   stay in the control plane. Only the outbound GET moves.
-- The gateway serves `POST /internal/v1/web/fetch-on-behalf`, on its
-  internal listener, with the control plane's internal token. It is never
-  reachable by agents. The body is exactly `{agent_id, wait_id, url,
+- The gateway serves `POST /internal/v1/web/fetch-on-behalf` behind the
+  control plane's internal token, as it serves `/internal/mcp/enumerate`.
+  The gateway has one listener, which agents reach for their own calls;
+  they never hold the internal token, so they cannot call this route. The
+  body is exactly `{agent_id, wait_id, url,
   resource_id?}`. Nothing else is accepted: no headers, no method, no body
   are passed through, so the route cannot carry a credential the control
   plane chose.

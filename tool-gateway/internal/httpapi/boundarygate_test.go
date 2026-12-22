@@ -46,6 +46,7 @@ var dispatchRoutes = []struct {
 	{http.MethodPost, "/v1/mcp/res-1/call", `{"tool":"t","arguments":{}}`},
 	{http.MethodPost, "/v1/ssh/res-1", `{"tool":"ssh_exec","host":"lab-1","command":"uptime"}`},
 	{http.MethodPost, "/internal/mcp/enumerate", `{}`},
+	{http.MethodPost, "/internal/v1/web/fetch-on-behalf", `{}`},
 	{http.MethodGet, "/git/res-1/acme/repo.git/info/refs?service=git-upload-pack", ``},
 	{http.MethodPost, "/git/res-1/acme/repo.git/git-upload-pack", `0000`},
 }
