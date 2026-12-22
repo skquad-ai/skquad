@@ -4734,6 +4734,18 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-19 — Refresh organization prompt history after saving (#1137)
+
+- Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
+- Updated `PromptSettingsTab.tsx`, `PromptSettingsTab.jsdom.test.tsx`, `PromptRevisionsPanel.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'PromptSettingsTab.jsdom.test.tsx' 'PromptRevisionsPanel.jsdom.test.tsx'` passed all 5 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
+## 2026-12-19 — Diagnostics failure windows (#1139)
+
+- Use final failure time for the inclusive dead-letter filters and newest-first ordering before the limit. Fall back to creation for older rows. The last-day count shares the filter’s minute boundary.
+- Updated the control-plane dead-letter filter docs, memory and Postgres stores, shared window tests, web diagnostics helpers and tests, and the API and web UX docs.
+- Focused `go test -p 2` storage and HTTP tests and `go vet -p 2 ./...` passed. The standard Postgres fixture skipped without a test URL. The four storage cases also passed against an isolated PostgreSQL 17 messages table. All 22 failures in a Windows `go test -p 2 ./...` run reproduced on the unchanged control plane.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/diagnostics.test.ts src/components/DiagnosticsPanel.jsdom.test.tsx src/lib/inbox.test.ts` passed all 27 tests. ESLint passed using the TypeScript 6 API because typescript-eslint rejects 7.0.
+
 ## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
 - Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
 - `.leader-badge` in globals.css now uses `background: var(--ink)` and `color: var(--bg)`. Each theme defines both tokens, so the badge follows light and dark mode without extra rules.
@@ -4825,6 +4837,8 @@ D
 - Commands: go build/vet; control-plane tests in three parallel groups, storage against the local s457-pg Postgres (migration 0092 applied; rows checked); shared/search tests.
 - Result: all pass. Older gateways ignore grant types they don't route, so this ships before the gateway.
 - Next: review; step 1b (gateway search driver, on-behalf route, wait type).
+
+
 
 ## 2026-12-23 03:45 ACDT — S-459: ADR-0033 step 1b, web search in the tool gateway (Claude Code)
 - Objective: the gateway can run web_search for an agent holding the derived `search` grant (ADR-0033 D2). The control plane still serves web_search itself; step 2 switches it over behind a flag.

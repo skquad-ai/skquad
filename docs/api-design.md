@@ -201,6 +201,12 @@ acknowledgement, failure reporting, retry scheduling, TTL expiry,
 dead-lettering, audit, and pending-message wake signals. Automatic task
 creation for `delegate`/`handoff` is tracked as a later workflow slice.
 
+Platform admins can list undelivered messages across squads with
+`GET /api/v1/admin/dead-letters`. The optional RFC3339 `since` and `until`
+bounds are inclusive. The server filters and sorts by the time of final
+failure (`delivered_at`, falling back to `created_at` when absent), newest
+first, before applying `limit` (default 100, maximum 500).
+
 ---
 
 ## 8a. Inbox (owner notifications)

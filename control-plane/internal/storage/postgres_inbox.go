@@ -121,7 +121,7 @@ func (p *PostgresStore) ReplayDeadMessage(ctx context.Context, messageID string)
 }
 
 // ListDeadLetters lists dead messages across all squads for the admin
-// screen, newest first. Empty filter fields are ignored.
+// screen, most recent failure first. Empty filter fields are ignored.
 func (p *PostgresStore) ListDeadLetters(ctx context.Context, filter domain.DeadLetterFilter) ([]*domain.Message, error) {
 	limit := filter.Limit
 	if limit <= 0 {
@@ -148,14 +148,17 @@ func (p *PostgresStore) ListDeadLetters(ctx context.Context, filter domain.DeadL
 	if reason := strings.TrimSpace(filter.Reason); reason != "" {
 		add("terminal_reason ILIKE $%d", "%"+reason+"%")
 	}
+	// FailMessage stamps delivered_at on the final attempt. Older rows
+	// without a terminal timestamp use the creation time.
+	const failedAt = "coalesce(delivered_at, created_at)"
 	if filter.Since != nil {
-		add("created_at >= $%d", *filter.Since)
+		add(failedAt+" >= $%d", *filter.Since)
 	}
 	if filter.Until != nil {
-		add("created_at <= $%d", *filter.Until)
+		add(failedAt+" <= $%d", *filter.Until)
 	}
-	query := fmt.Sprintf(`SELECT %s FROM messages WHERE %s ORDER BY created_at DESC LIMIT $%d`,
-		messageColumns, strings.Join(where, " AND "), len(args)+1)
+	query := fmt.Sprintf(`SELECT %s FROM messages WHERE %s ORDER BY %s DESC, id DESC LIMIT $%d`,
+		messageColumns, strings.Join(where, " AND "), failedAt, len(args)+1)
 	args = append(args, limit)
 	rows, err := p.pool.Query(ctx, query, args...)
 	if err != nil {

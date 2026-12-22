@@ -65,6 +65,15 @@ describe("deadLetterCause", () => {
 });
 
 describe("summarizeDeadLetters", () => {
+  it("uses the same inclusive failure cutoff as the last-day filter", () => {
+    const now = new Date("2026-12-14T12:34:56.789Z");
+    const since = windowSince("24h", now);
+    const before = new Date(Date.parse(since) - 1).toISOString();
+    const recent = msg({ created_at: before, delivered_at: since });
+    const old = msg({ created_at: before, delivered_at: before });
+    expect(summarizeDeadLetters([recent, old], now).lastDay).toBe(1);
+  });
+
   it("counts messages, the last day, recipients and causes, most first", () => {
     const now = new Date("2026-12-14T12:00:00Z");
     const s = summarizeDeadLetters(
@@ -89,6 +98,7 @@ describe("helpers", () => {
   it("diedAt prefers the dead time over the creation time", () => {
     expect(diedAt(msg({ delivered_at: "2026-12-11T00:00:00Z" }))).toBe("2026-12-11T00:00:00Z");
     expect(diedAt(msg())).toBe("2026-12-10T00:00:00Z");
+    expect(diedAt(msg({ delivered_at: "0001-01-01T00:00:00Z" }))).toBe("2026-12-10T00:00:00Z");
   });
 
   it("windowSince gives an RFC3339 bound rounded to the minute", () => {

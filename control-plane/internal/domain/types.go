@@ -630,7 +630,8 @@ type AgentInboxSnapshot struct {
 
 // DeadLetterFilter (S-174) narrows the admin dead-letter listing. Empty
 // string / nil fields are not filtered. Reason is a case-insensitive
-// substring of terminal_reason.
+// substring of terminal_reason. Since and Until are inclusive bounds on
+// the failure time (DeliveredAt, falling back to CreatedAt).
 type DeadLetterFilter struct {
 	SquadID string
 	AgentID string

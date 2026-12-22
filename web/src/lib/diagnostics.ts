@@ -96,6 +96,8 @@ export function causeByKey(key: DeadLetterCauseKey): DeadLetterCause {
 // diedAt is when a message died: the time it was marked dead (delivered_at
 // carries it for dead rows), else when it was created.
 export function diedAt(message: Pick<InboxMessageRow, "delivered_at" | "created_at">): string {
+  // A NULL delivered_at can arrive as Go's zero time on older rows.
+  if (message.delivered_at === "0001-01-01T00:00:00Z") return message.created_at;
   return orText(message.delivered_at, message.created_at);
 }
 
@@ -110,7 +112,7 @@ export type DeadLetterSummary = {
 };
 
 export function summarizeDeadLetters(items: readonly InboxMessageRow[], now: Date): DeadLetterSummary {
-  const dayAgo = now.getTime() - 24 * 3600 * 1000;
+  const dayAgo = Date.parse(windowSince("24h", now));
   const agents = new Set<string>();
   const counts = new Map<DeadLetterCauseKey, number>();
   let lastDay = 0;
