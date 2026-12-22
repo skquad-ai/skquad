@@ -421,7 +421,7 @@ func (r *SquadReconciler) ensureResourceQuota(ctx context.Context, squad *skquad
 	}
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, quota, func() error {
 		ensureSquadLabels(&quota.Labels, squad)
-		quota.Spec.Hard = r.squadQuotaHard()
+		quota.Spec.Hard = r.squadQuotaHard(squad)
 		return nil
 	})
 	return err

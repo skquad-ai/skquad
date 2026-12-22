@@ -173,7 +173,8 @@ func validCreateOperatingModel(w http.ResponseWriter, raw []byte) bool {
 		writeError(w, http.StatusBadRequest, "invalid_egress", "operating_model.egress: "+strings.Join(errs, "; "))
 		return false
 	}
-	return true
+	// S-507: browsers given at creation get the PUT /browsers checks.
+	return validCreateBrowsers(w, raw)
 }
 
 // operatingModelIsObject refuses an operating model that is not a JSON

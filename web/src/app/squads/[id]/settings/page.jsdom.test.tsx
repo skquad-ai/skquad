@@ -44,6 +44,12 @@ vi.mock("../../../../components/SquadHostsSection", () => ({
   ),
 }));
 
+// S-507: the browsers section has its own suite
+// (components/SquadBrowsersSection.jsdom.test.tsx).
+vi.mock("../../../../components/SquadBrowsersSection", () => ({
+  SquadBrowsersSection: () => <div data-testid="squad-browsers-stub">browsers</div>,
+}));
+
 vi.mock("../../../../lib/auth", () => ({
   useAuth: () => ({ user: env.user, token: "tok", mode: "token", logout: vi.fn() }),
 }));
@@ -258,6 +264,28 @@ describe("SquadSettingsPage internet access (ADR-0029)", () => {
     render(<SquadSettingsPage />);
     expect(screen.queryByTestId("squad-hosts-stub")).toBeNull();
     expect(screen.queryByRole("link", { name: "Internet access" })).toBeNull();
+  });
+});
+
+describe("SquadSettingsPage browsers (S-507)", () => {
+  it("the owner sets the squad's browsers at once", () => {
+    render(<SquadSettingsPage />);
+    expect(screen.getByTestId("squad-browsers-stub")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browsers" })).toBeInTheDocument();
+  });
+
+  it("so does a platform admin who does not own the squad", () => {
+    env.user = { id: "admin-1", role: "platform_admin" };
+    env.squads = [{ id: "sq1", name: "Test Squad", owner_id: "someone-else" }];
+    render(<SquadSettingsPage />);
+    expect(screen.getByTestId("squad-browsers-stub")).toBeInTheDocument();
+  });
+
+  it("anyone else does not see it", () => {
+    env.squads = [{ id: "sq1", name: "Alpha", owner_id: "u2" }];
+    render(<SquadSettingsPage />);
+    expect(screen.queryByTestId("squad-browsers-stub")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Browsers" })).toBeNull();
   });
 });
 

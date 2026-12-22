@@ -465,11 +465,18 @@ func (r *AgentReconciler) applyBrowser(ctx context.Context, agent *skquadv1.Agen
 	setBrowserIdleSince(agent, idleSince)
 	replicas := browserReplicas(agent, cfg, currentReplicas, now)
 
-	// Per-squad cap, checked on every scale-up from zero.
-	if replicas > 0 && currentReplicas == 0 && cfg.MaxPerSquad > 0 {
-		blocked, err := r.enforceBrowserSquadCap(ctx, agent, namespace, current)
-		if err != nil || blocked != nil {
-			return browserResultOrZero(blocked), err
+	// Per-squad cap, checked on every scale-up from zero. S-507: the
+	// squad's own setting wins over the platform value.
+	if replicas > 0 && currentReplicas == 0 {
+		limit, err := r.browserLimitForAgent(ctx, agent)
+		if err != nil {
+			return browserResult{}, err
+		}
+		if limit > 0 {
+			blocked, err := r.enforceBrowserSquadCap(ctx, agent, namespace, current, limit)
+			if err != nil || blocked != nil {
+				return browserResultOrZero(blocked), err
+			}
 		}
 	}
 
@@ -511,19 +518,18 @@ func (r *AgentReconciler) currentBrowserDeployment(ctx context.Context, namespac
 }
 
 // enforceBrowserSquadCap refuses a scale-up from zero once the squad runs
-// MaxPerSquad browsers: it scales the existing Deployment (if any) to zero
-// and returns the quota result. A nil result means the scale-up may go on.
-func (r *AgentReconciler) enforceBrowserSquadCap(ctx context.Context, agent *skquadv1.Agent, namespace string, current *appsv1.Deployment) (*browserResult, error) {
-	cfg := r.Browser
+// limit browsers: it scales the existing Deployment (if any) to zero and
+// returns the quota result. A nil result means the scale-up may go on.
+func (r *AgentReconciler) enforceBrowserSquadCap(ctx context.Context, agent *skquadv1.Agent, namespace string, current *appsv1.Deployment, limit int) (*browserResult, error) {
 	running, err := r.runningSquadBrowsers(ctx, agent, namespace)
 	if err != nil {
 		return nil, err
 	}
-	if running < cfg.MaxPerSquad {
+	if running < limit {
 		return nil, nil
 	}
 	r.eventf(agent, corev1.EventTypeWarning, "BrowserQuota",
-		"squad already runs %d browser pods (cap %d)", running, cfg.MaxPerSquad)
+		"squad already runs %d browser pods (cap %d)", running, limit)
 	if current != nil {
 		if err := r.scaleBrowserToZero(ctx, current); err != nil {
 			return nil, err

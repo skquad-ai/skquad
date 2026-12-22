@@ -451,11 +451,18 @@ func operatingModelKeepingEgress(next, stored json.RawMessage) (json.RawMessage,
 			model = map[string]json.RawMessage{}
 		}
 	}
-	delete(model, "egress")
+	// S-507: the stored browsers object is kept the same way; only
+	// SetSquadBrowsers changes it.
+	kept := []string{"egress", domain.OperatingModelBrowsersKey}
+	for _, key := range kept {
+		delete(model, key)
+	}
 	var old map[string]json.RawMessage
 	if len(stored) > 0 && json.Unmarshal(stored, &old) == nil {
-		if e, ok := old["egress"]; ok {
-			model["egress"] = e
+		for _, key := range kept {
+			if e, ok := old[key]; ok {
+				model[key] = e
+			}
 		}
 	}
 	return json.Marshal(model)
@@ -477,6 +484,27 @@ func (m *MemoryStore) SetSquadEgress(ctx context.Context, squadID string, egress
 		return nil, ErrPreconditionFailed
 	}
 	model, err := domain.OperatingModelWithEgress(existing.OperatingModel, egress)
+	if err != nil {
+		return nil, err
+	}
+	updated := cloneSquad(existing)
+	updated.OperatingModel = model
+	updated.UpdatedAt = time.Now().UTC()
+	m.squads[squadID] = updated
+	m.enqueueSquadOutboxLocked(domain.KubernetesOpUpsertSquad, updated)
+	m.drainPendingAuditsLocked(ctx, updated.ID)
+	return cloneSquad(updated), nil
+}
+
+// SetSquadBrowsers implements Store.SetSquadBrowsers (S-507).
+func (m *MemoryStore) SetSquadBrowsers(ctx context.Context, squadID string, browsers domain.SquadBrowsers) (*domain.Squad, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	existing, ok := m.squads[squadID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	model, err := domain.OperatingModelWithBrowsers(existing.OperatingModel, browsers)
 	if err != nil {
 		return nil, err
 	}

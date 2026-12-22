@@ -4808,3 +4808,11 @@ D
 - Commands: agent-runtime unittest (1009 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally).
 - Result: PR for review; agent-runtime image only. Prompt text, so the live check (runner -> checker) is the real test.
 - Next: review and agent-runtime deploy by Sherlock, then the live check.
+
+## 2026-12-23 03:22 ACDT — S-507 Browsers at once is a squad setting (Claude Code)
+- Objective: Ross asked for the per-squad browser limit to be a property of the squad, set in its Settings. Minions has 5 browser agents and the platform-wide chart value `browserService.perAgent.maxPerSquad` is 3, so an agent woken while 3 others were busy showed "Browser error" (reason quota, BrowserQuota event) and ran without a browser.
+- Design: like the ADR-0029 egress settings, the value lives in the squad's operating model (`browsers.max_at_once`, 1-10, unset = platform default) and reaches the operator on the Squad resource. No migration, no CRD change.
+- Files changed: control-plane: `domain/squad_browsers.go`, `GET/PUT /squads/{id}/browsers` (owner or platform admin, audited `squad_browsers.set`), `SetSquadBrowsers` in both stores, `PATCH /squads/{id}` keeps the stored value, `POST /squads` checks it, config `SKQUAD_BROWSER_MAX_PER_SQUAD` for the default shown. operator: the browser cap and the squad quota room use the squad's value, else the env value. chart: the API server gets `SKQUAD_BROWSER_MAX_PER_SQUAD` from the same value (check script asserts they match). web: "Browsers" section in squad Settings. Drill `browser-squad-cap` honours squad caps. Docs: api-design, browser-per-agent, operator-runbook.
+- Commands: control-plane `go test ./...` with a local pgvector Postgres (all pass, incl. the new Postgres store test); operator `go test ./...` (pass); `go vet`, gofmt on touched files; web `npx vitest run` (177 files, 2,519 tests pass), `npx tsc --noEmit` clean; `helm lint`; `scripts/check_browser_per_agent_template.sh` (all pass).
+- Result: PR for review. Chart/image skew: the new env is ignored by the old API server; the old operator ignores `browsers` in the operating model; the new operator falls back to the env value.
+- Next: review, deploy api-server + operator + web, then set Minions to 5 and check the Browser chips.

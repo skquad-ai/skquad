@@ -992,6 +992,8 @@ func (s *Server) publicRouter() http.Handler {
 			// S-289 (ADR-0016 D8): squad board policy (owner-only, audited).
 			r.Get("/squads/{squadID}/egress", s.getSquadEgress)
 			r.Put("/squads/{squadID}/egress", s.setSquadEgress)
+			r.Get("/squads/{squadID}/browsers", s.getSquadBrowsers)
+			r.Put("/squads/{squadID}/browsers", s.setSquadBrowsers)
 			r.Get("/squads/{squadID}/board-policy", s.getBoardPolicy)
 			r.Put("/squads/{squadID}/board-policy", s.putBoardPolicy)
 			r.Get("/squads/{squadID}/metering", s.getSquadMetering)

@@ -296,6 +296,11 @@ type SquadStore interface {
 	// The row update, the Squad resource outbox event and pending audits
 	// commit together. UpdateSquad never changes the stored egress.
 	SetSquadEgress(ctx context.Context, squadID string, egress domain.SquadEgress, expectedETag string) (*domain.Squad, error)
+	// SetSquadBrowsers (S-507) replaces the "browsers" object of the
+	// squad's operating model; an unset value removes it. The row update,
+	// the Squad resource outbox event and pending audits commit together.
+	// UpdateSquad never changes the stored browsers object.
+	SetSquadBrowsers(ctx context.Context, squadID string, browsers domain.SquadBrowsers) (*domain.Squad, error)
 	DeleteSquad(ctx context.Context, id string) error
 	ListSquads(ctx context.Context, ownerID string) ([]*domain.Squad, error) // ownerID "" = all
 }
