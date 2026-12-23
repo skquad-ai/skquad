@@ -1127,7 +1127,10 @@ browserService:
     # counts only per-agent browser pods, not the shared proxy replicas.
     maxPods: 10
     memoryQuota: 12Gi
-    # Browser Deployments one squad may hold (checked by the operator).
+    # Browser Deployments one squad may hold (checked by the operator):
+    # the platform default. A squad owner or platform admin can set the
+    # squad's own value (1-10) in the squad's Settings, which then wins
+    # (S-507). 0 = no default cap.
     maxPerSquad: 3
     idleCapMinutes: 15
     maxLifetimeHours: 4

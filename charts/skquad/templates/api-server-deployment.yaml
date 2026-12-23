@@ -323,6 +323,11 @@ spec:
             # a browser grant and reports browser status (browser-per-agent.md §3).
             - name: SKQUAD_BROWSER_PER_AGENT
               value: "true"
+            # S-507: the platform default a squad's browser settings show
+            # when the squad has no value of its own (the operator enforces
+            # the same value).
+            - name: SKQUAD_BROWSER_MAX_PER_SQUAD
+              value: {{ .Values.browserService.perAgent.maxPerSquad | quote }}
             {{- end }}
             {{- with .Values.apiServer.extraEnv }}
             {{- toYaml . | nindent 12 }}

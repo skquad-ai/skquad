@@ -16,6 +16,7 @@
 #   3. perAgent on:
 #      - the shared Deployment and Service are gone;
 #      - the CP, operator and gateway carry SKQUAD_BROWSER_PER_AGENT=true,
+#        the CP and operator the same SKQUAD_BROWSER_MAX_PER_SQUAD (S-507),
 #        the operator carries the full SKQUAD_BROWSER_* set, the gateway
 #        agrees with it on namespace, prefix, port and K, and K (and the
 #        gateway's previous K) come from optional secretKeyRefs, never an
@@ -223,6 +224,10 @@ if mode in ("perAgent", "squad"):
         errs.append("shared browser-service Deployment/Service still rendered with perAgent on")
     if cp.get("SKQUAD_BROWSER_PER_AGENT", {}).get("value") != "true":
         errs.append("CP lacks SKQUAD_BROWSER_PER_AGENT=true")
+    # S-507: the CP shows the default the operator enforces.
+    cp_max = cp.get("SKQUAD_BROWSER_MAX_PER_SQUAD", {}).get("value")
+    if cp_max is None or cp_max != op.get("SKQUAD_BROWSER_MAX_PER_SQUAD", {}).get("value"):
+        errs.append("CP and operator disagree on SKQUAD_BROWSER_MAX_PER_SQUAD")
     want = ["SKQUAD_BROWSER_EXECUTABLE", "SKQUAD_BROWSER_IDLE_CAP_MINUTES", "SKQUAD_BROWSER_IMAGE_PULL_POLICY",
             "SKQUAD_BROWSER_MAX_LIFETIME_HOURS", "SKQUAD_BROWSER_MAX_PER_SQUAD", "SKQUAD_BROWSER_NAMESPACE",
             "SKQUAD_BROWSER_NAME_PREFIX", "SKQUAD_BROWSER_NODE_SELECTOR", "SKQUAD_BROWSER_PER_AGENT",

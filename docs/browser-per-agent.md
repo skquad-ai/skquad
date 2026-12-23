@@ -201,7 +201,7 @@ The chart passes the setting to the operator and the gateway (`SKQUAD_BROWSER_PE
 | NetworkPolicy `allow-browser-ingress` | Browser pods (`app.kubernetes.io/component: browser-service`) accept connections only from tool-gateway pods in the release namespace, on the named port `http`. |
 | NetworkPolicy `allow-browser-proxy-egress` | Browser pods reach the shared http-proxy pods (namespace and labels from `SKQUAD_BROWSER_PROXY_NAMESPACE` and `_POD_LABELS`, port from the shared proxy URL). DNS comes from `allow-dns-egress`; nothing else is allowed. |
 | RoleBinding `skquad-operator-squad-browser` | Binds the operator to the chart's ClusterRole of the same name in this namespace: Services (get, list, create, update, patch, delete) and Pods (get, list). |
-| Quota room | `maxPerSquad` more pods, and `maxPerSquad` × the browser requests and limits on CPU and memory. With `maxPerSquad: 0` no room is added. |
+| Quota room | The squad's browser cap (its own setting, else `maxPerSquad`) more pods, and that many times the browser requests and limits on CPU and memory. With a cap of 0 no room is added. |
 
 The squad's other policies select agent pods only (`allow-skquad-platform-egress`, `allow-granted-egress`, `allow-http-proxy-egress`), so a browser pod reaches DNS and the proxy and nothing else, and only the tool gateway reaches it. Agent pods cannot reach it either.
 
@@ -257,7 +257,8 @@ With the flag on:
   - `namePrefix: browser-`;
   - `resources`: memory requests equal to limits (1Gi), CPU requests 100m and limits 1;
   - the quota tracks `limits.memory`, and the API server rejects a container without a memory limit in such a namespace (the per-pod `proxyResources` went with the sidecar);
-  - `maxPods: 10`, `memoryQuota: 12Gi` (at least `maxPods` × the browser memory limit), `maxPerSquad: 3`, `idleCapMinutes: 15`, `maxLifetimeHours: 4`;
+  - `maxPods: 10`, `memoryQuota: 12Gi` (at least `maxPods` × the browser memory limit), `maxPerSquad: 3` (the default; a squad can set its own, below), `idleCapMinutes: 15`, `maxLifetimeHours: 4`;
+  - **per-squad browsers:** a squad owner or platform admin sets "Browsers at once" (1 to 10) in the squad's Settings (`PUT /squads/{id}/browsers`). It is stored in the squad's operating model as `browsers.max_at_once`, reaches the Squad resource, and replaces `maxPerSquad` for that squad, both as the cap the operator checks and as the room the squad quota keeps. Unset, the squad uses `maxPerSquad`; the control plane gets the same value (`SKQUAD_BROWSER_MAX_PER_SQUAD`) to show it as the default;
   - `priorityClass`: a new class (`skquad-browser-low`, `preemptionPolicy: Never`), rendered by the chart. Its value is **-1**: agent and CP pods carry no PriorityClass and run at priority 0, so a positive value would outrank them. At -1, when the cluster is full, a pending agent or CP pod can preempt a browser pod; the agent's browser shows Starting until there is room. Kubernetes does not allow changing a PriorityClass value in place: delete the class before changing it (§8 decision 6);
   - optional `nodeSelector`, `tolerations` and `runtimeClassName`;
   - the K Secret name and key (`tokenKeySecret`). The render fails without the name. The operator reads it through an optional `secretKeyRef`, so a missing Secret disables create instead of crash-looping. The operator and gateway read K once at start, and the chart cannot see inside a pre-created Secret, so `tokenKeySecret.version` goes on their pod templates: bump it after rotating K. The restarted operator then rolls every browser pod through the K fingerprint on the pod template.

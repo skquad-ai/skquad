@@ -4827,6 +4827,13 @@ D
 - Commands: read the code paths (agentWebSearch, wait_for.go poller and fetchGuarded, webfetch_proxy.go facade, gateway handleWebFetch and findGrant, tool_events CALL_FIELDS); checked ADR links; internal names; docs freshness.
 - Result: ADR proposed in PR #1195. Sherlock's review: wait polls and search get grant types of their own (wait, search) instead of web resources refused by id. Groot's counts on the k3s test cluster: waits empty; no pre-#536 chat rows with a wait_for bearer. Rate-limit key stated (per agent on its system-wait grant).
 - Next: review of the ADR; then step 1 (gateway search driver + on-behalf route); items 1-3 of S-459 in their own PRs.
+## 2026-12-23 03:22 ACDT — S-507 Browsers at once is a squad setting (Claude Code)
+- Objective: Ross asked for the per-squad browser limit to be a property of the squad, set in its Settings. Minions has 5 browser agents and the platform-wide chart value `browserService.perAgent.maxPerSquad` is 3, so an agent woken while 3 others were busy showed "Browser error" (reason quota, BrowserQuota event) and ran without a browser.
+- Design: like the ADR-0029 egress settings, the value lives in the squad's operating model (`browsers.max_at_once`, 1-10, unset = platform default) and reaches the operator on the Squad resource. No migration, no CRD change.
+- Files changed: control-plane: `domain/squad_browsers.go`, `GET/PUT /squads/{id}/browsers` (owner or platform admin, audited `squad_browsers.set`), `SetSquadBrowsers` in both stores, `PATCH /squads/{id}` keeps the stored value, `POST /squads` checks it, config `SKQUAD_BROWSER_MAX_PER_SQUAD` for the default shown. operator: the browser cap and the squad quota room use the squad's value, else the env value. chart: the API server gets `SKQUAD_BROWSER_MAX_PER_SQUAD` from the same value (check script asserts they match). web: "Browsers" section in squad Settings. Drill `browser-squad-cap` honours squad caps. Docs: api-design, browser-per-agent, operator-runbook.
+- Commands: control-plane `go test ./...` with a local pgvector Postgres (all pass, incl. the new Postgres store test); operator `go test ./...` (pass); `go vet`, gofmt on touched files; web `npx vitest run` (177 files, 2,519 tests pass), `npx tsc --noEmit` clean; `helm lint`; `scripts/check_browser_per_agent_template.sh` (all pass).
+- Result: PR for review. Chart/image skew: the new env is ignored by the old API server; the old operator ignores `browsers` in the operating model; the new operator falls back to the env value.
+- Next: review, deploy api-server + operator + web, then set Minions to 5 and check the Browser chips.
 
 ## 2026-12-23 03:30 ACDT — S-459: ADR-0033 step 1a, search and wait grants in the control plane (Claude Code)
 - Objective: groundwork for moving web_search and the wait_for polls to the tool gateway (ADR-0033), with no change in behaviour: the gateway image that uses it comes in step 1b.
@@ -4846,6 +4853,8 @@ D
 - Commands: gofmt, go vet and the full tool-gateway suite in two parallel parts; gosec at -severity high (as CI) plus a full scan of the new packages; every step of the Helm CI job run locally; renders with and without per-agent browsers.
 - Result: all pass. The audit holds the provider, query length, SHA-256 and result count, never the query text; failed calls log a fixed detail because provider errors carry the query in their URL. The chart only adds optional env vars and an annotation, so it is safe ahead of the image.
 - Next: review; step 1c (the wait-poll on-behalf route).
+
+
 
 ## 2026-12-23 03:50 ACDT — S-459: ADR-0033 step 1c, wait polls through the tool gateway (Claude Code)
 - Objective: the gateway can run a wait_for poll as the agent's call, for the control plane (ADR-0033 D3). The control plane still polls itself; step 2 switches it over behind a flag.

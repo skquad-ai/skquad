@@ -105,6 +105,12 @@ type Config struct {
 	// the agent API reports that pod's state. Default false: the shared
 	// browser-service keeps serving every agent.
 	BrowserPerAgent bool // SKQUAD_BROWSER_PER_AGENT, default false
+	// BrowserMaxPerSquad (S-507) is the platform default for how many of
+	// a squad's agents may run a browser at once, shown on a squad's
+	// browser settings when the squad has none of its own. The chart sets
+	// it from browserService.perAgent.maxPerSquad, the value the operator
+	// enforces; 0 means no limit.
+	BrowserMaxPerSquad int // SKQUAD_BROWSER_MAX_PER_SQUAD, default 3
 
 	// LiteLLM gateway management
 	LiteLLMAdminURL      string // URL used by the API server for LiteLLM key management
@@ -327,6 +333,7 @@ func load(checkAuth bool) (*Config, error) {
 		ControlPlaneURL:           os.Getenv("SKQUAD_CONTROL_PLANE_URL"),
 		LLMGatewayURL:             os.Getenv("SKQUAD_LLM_GATEWAY_URL"),
 		BrowserPerAgent:           envBool("SKQUAD_BROWSER_PER_AGENT", false),
+		BrowserMaxPerSquad:        envInt("SKQUAD_BROWSER_MAX_PER_SQUAD", 3),
 		LiteLLMAdminURL:           os.Getenv("SKQUAD_LITELLM_ADMIN_URL"),
 		LiteLLMMasterKey:          os.Getenv("SKQUAD_LITELLM_MASTER_KEY"),
 		GatewayCallbackToken:      os.Getenv("SKQUAD_GATEWAY_CALLBACK_TOKEN"),

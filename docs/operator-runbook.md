@@ -754,7 +754,7 @@ it then denies every browser call with 403 `denied`, message
 
 Error reasons:
 
-- `quota`: the squad already runs `maxPerSquad` browser pods (the operator
+- `quota`: the squad already runs its browser cap (its own "Browsers at once", else `maxPerSquad`) of browser pods (the operator
   records a `BrowserQuota` Warning Event and creates nothing, or keeps an
   existing browser at zero replicas), or the
   namespace ResourceQuota refused the pod (`exceeded quota` on the
@@ -914,7 +914,7 @@ Defaults under `browserService.perAgent`:
 |---|---|---|
 | `maxPods` | `10` | ResourceQuota `pods` in the browser namespace. |
 | `memoryQuota` | `12Gi` | ResourceQuota `limits.memory`. Keep it at least `maxPods` × the browser memory limit. The CI shape check asserts this for the chart defaults only, not for your overrides. |
-| `maxPerSquad` | `3` | Running browser pods one squad may hold. Checked by the operator when a browser scales up from zero; asleep browsers do not count. |
+| `maxPerSquad` | `3` | Running browser pods one squad may hold, unless the squad sets its own "Browsers at once" (1–10) in its Settings, which then wins. Checked by the operator when a browser scales up from zero; asleep browsers do not count. |
 | `resources` | 1Gi memory request and limit; CPU 100m request, 1 limit | Browser container. |
 | `idleCapMinutes` | `15` | After the agent goes idle, the browser stays up for the agent's idle timeout or this cap, whichever is shorter, then scales to zero (Asleep). |
 | `maxLifetimeHours` | `4` | A browser pod older than this is replaced once its agent is idle, and at twice this age regardless. |
@@ -1126,7 +1126,7 @@ checks:
 | `browser-drill-netpol-closed` | Negative control for the gateway position. First the probe pod must get an answer from a per-agent browser pod that is Running now, at `http://<pod IP>:<port>/healthz`, with the drill's ingress NetworkPolicy in place. Then the drill deletes that policy and expects the same URL to be blocked twice in a row (new attempts start for up to 20 s, and a first block always gets its confirming attempt), with the pod still Running at the same IP afterwards. A FAIL means the pod still answers: another policy admits a non-gateway pod in the browser namespace to the browser pods. List them with `kubectl --namespace skquad-browser get networkpolicy`. INFO when the positive control fails, or the target pod went away during the control. |
 | `drill-stale-sweep[...]` | At start the drill deleted its own NetworkPolicies or probe pod (fixed names, below), left in the browser namespace by an earlier run that was killed. FAIL when it could not delete them: delete them by hand. |
 | `browser-epoch[<agentId>]` | The Deployment's pod-template annotation `skquad.io/browser-epoch` equals the Agent's `spec.browser.epoch`, so a chat reset replaces the pod. A mismatch on a Deployment with replicas > 0 is read again after 10 s before it FAILs. On a Deployment at zero replicas it is INFO: there is no pod to replace, the operator does not refresh the template while the agent is quota-blocked, and it writes the new epoch when the browser scales up. |
-| `browser-squad-cap` | No squad has more browser Deployments with replicas > 0 than the operator's `SKQUAD_BROWSER_MAX_PER_SQUAD`. The operator checks the cap only when a browser scales up from zero, so a cap lowered while browsers run can also FAIL this until they sleep. |
+| `browser-squad-cap` | No squad has more browser Deployments with replicas > 0 than its cap: the squad's own "Browsers at once" (`operatingModel.browsers.max_at_once` on its Squad resource), else the operator's `SKQUAD_BROWSER_MAX_PER_SQUAD`. The operator checks the cap only when a browser scales up from zero, so a cap lowered while browsers run can also FAIL this until they sleep. |
 | `browser-epoch-live-reset`, `browser-squad-cap-live` | INFO lines for the manual tests below. |
 
 `secret_probe.sh` accepts one secret reference in a per-agent pod:

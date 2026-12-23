@@ -189,9 +189,10 @@ func (r *SquadReconciler) operatorServiceAccountName() string {
 }
 
 // squadQuotaHard is the squad quota: the defaults, plus with browsers in
-// squad namespaces room for MaxPerSquad browser pods at their requests and
-// limits (ADR-0030 D4). With no cap (MaxPerSquad 0) no room is added.
-func (r *SquadReconciler) squadQuotaHard() corev1.ResourceList {
+// squad namespaces room for the squad's browser cap (S-507: its own
+// setting, else MaxPerSquad) at the browsers' requests and limits
+// (ADR-0030 D4). With no cap (0) no room is added.
+func (r *SquadReconciler) squadQuotaHard(squad *skquadv1.Squad) corev1.ResourceList {
 	hard := corev1.ResourceList{
 		corev1.ResourcePods:           resource.MustParse(defaultSquadPodQuota),
 		corev1.ResourceRequestsCPU:    resource.MustParse(defaultSquadCPURequests),
@@ -199,7 +200,7 @@ func (r *SquadReconciler) squadQuotaHard() corev1.ResourceList {
 		corev1.ResourceLimitsCPU:      resource.MustParse(defaultSquadCPULimits),
 		corev1.ResourceLimitsMemory:   resource.MustParse(defaultSquadMemoryLimits),
 	}
-	n := int64(r.Browser.MaxPerSquad)
+	n := int64(squadBrowsersAtOnce(squad, r.Browser.MaxPerSquad))
 	if !r.browsersInSquads() || !r.Browser.Enabled || n <= 0 {
 		return hard
 	}
