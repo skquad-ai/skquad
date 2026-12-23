@@ -157,8 +157,9 @@ func ValidateWaitURL(raw string) (string, error) {
 }
 
 // ValidateWaitPath enforces the path shape of a wait on an API resource:
-// relative to the resource's base_url, starting with one "/". The tool
-// gateway's rest driver checks it again (no scheme, host or "..").
+// relative to the resource's base_url, starting with one "/". Traversal
+// ("..") is left to the tool gateway's rest driver, which checks the path
+// again where the fetch happens (no scheme, host or "..").
 func ValidateWaitPath(raw string) (string, error) {
 	p := strings.TrimSpace(raw)
 	if p == "" {

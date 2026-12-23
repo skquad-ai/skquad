@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -201,4 +202,30 @@ func TestWaitDirectFetchRefusesResourceWait(t *testing.T) {
 	_, _, err := NewWaitFetcher(testConfig())(context.Background(), w)
 	require.Error(t, err)
 	require.True(t, strings.Contains(err.Error(), "tool gateway"), err.Error())
+}
+
+// finishFailingStore fails FinishWaitCheck, to show that a bearer wait
+// that cannot be stopped keeps its bearer and is retired on a later check.
+type finishFailingStore struct {
+	*storage.MemoryStore
+}
+
+func (s finishFailingStore) FinishWaitCheck(context.Context, string, storage.WaitCheckOutcome) error {
+	return errors.New("store down")
+}
+
+func TestWaitRetireKeepsBearerUntilStopped(t *testing.T) {
+	mem, _, agent := waitStoreSetup(t)
+	ctx := context.Background()
+	w := newTestWait(t, agent, map[string]any{"contains": "x"})
+	w.Bearer = "ghp_old_secret"
+	w, err := mem.CreateWait(ctx, w)
+	require.NoError(t, err)
+
+	fired, err := TickWaitsOnce(ctx, finishFailingStore{mem}, time.Now().UTC(), staticFetcher(200, "x"))
+	require.NoError(t, err)
+	require.Zero(t, fired)
+	stored, err := mem.GetWait(ctx, w.ID)
+	require.NoError(t, err)
+	require.Equal(t, "ghp_old_secret", stored.Bearer, "not cleared while the wait is still live")
 }

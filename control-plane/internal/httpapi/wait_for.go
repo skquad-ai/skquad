@@ -209,18 +209,27 @@ func recordWaitFailure(ctx context.Context, store Store, w *domain.Wait, now tim
 // bearer before ADR-0033 D4.
 const bearerRetiredReason = "bearer_retired"
 
-// retireBearerWait stops a wait that still holds a bearer, clears the
-// stored token and wakes the agent once with what to do instead.
+// retireBearerWait stops a wait that still holds a bearer, wakes the
+// agent once with what to do instead, then clears the stored token. The
+// token is cleared only once the wait is stopped: if stopping fails, the
+// wait keeps its bearer, so the next check retires it again instead of
+// polling without it.
 func retireBearerWait(ctx context.Context, store Store, w *domain.Wait, now time.Time) bool {
-	if err := store.ClearWaitBearer(ctx, w.ID); err != nil {
-		slog.Error("clearing a retired wait bearer", "wait", w.ID, "error", err)
-	}
 	note := "The platform no longer stores credentials in waits, so this wait was stopped and its token deleted. " +
 		"To watch a private API, create the wait again with resource_id naming an API resource you hold a grant to; " +
 		"the tool gateway adds that resource's credential for you."
-	return finishWait(ctx, store, w, now, waitFiring{
+	fired := finishWait(ctx, store, w, now, waitFiring{
 		status: domain.WaitStatusFailed, note: note, reason: bearerRetiredReason,
 	})
+	if !fired {
+		return false
+	}
+	if err := store.ClearWaitBearer(ctx, w.ID); err != nil {
+		// The wait is stopped and never polled again; the column drop
+		// removes the token.
+		slog.Error("clearing a retired wait bearer", "wait", w.ID, "error", err)
+	}
+	return true
 }
 
 // matchWaitResponse applies the done_when predicate to one fetch result.
