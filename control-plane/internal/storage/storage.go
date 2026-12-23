@@ -137,7 +137,10 @@ type WaitStore interface {
 	FinishWaitCheck(ctx context.Context, id string, outcome WaitCheckOutcome) error
 	// FailWaitCheck records a fetch/eval failure: fail_count++ and,
 	// once fail_count reaches maxFailures, enabled=false with reason.
-	FailWaitCheck(ctx context.Context, id string, checkedAt time.Time, maxFailures int, reason string) error
+	// It reports whether this call is the one that disabled the wait.
+	FailWaitCheck(ctx context.Context, id string, checkedAt time.Time, maxFailures int, reason string) (bool, error)
+	// ClearWaitBearer removes a bearer stored before ADR-0033 D4.
+	ClearWaitBearer(ctx context.Context, id string) error
 	// SkipWaitCheck records a check that did not run (the tool gateway
 	// refused it for rate): last_check_status='skipped' and the next
 	// check at next. fail_count is left as it is: a skip neither counts

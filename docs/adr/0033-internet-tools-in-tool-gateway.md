@@ -136,9 +136,9 @@ sign-in) still go out directly (ADR-0029 rule 1).
   everywhere, the column is cleared (release N); the column is dropped
   (release N+1). It is never cleared before the rollout, because an older
   pod would write it again.
-- Chat messages written before tool-call logs kept only their allowed
-  fields may hold `wait_for` arguments, bearer included. They are cleaned
-  in the same change.
+- Chat messages and task subagent threads written before tool-call logs
+  kept only their allowed fields may hold `wait_for` arguments, bearer
+  included. They are cleaned in the same change.
 - On the reference deployment on 2026-12-23, `waits` was empty and no chat
   message from before that change carried a `wait_for` bearer. The disable,
   wake and clear steps still handle stored data, because other installs

@@ -667,9 +667,27 @@ wake; only the GET runs here.
 
 The control plane's wait poller uses this route when
 `toolGateway.waitForViaGateway` is on (`SKQUAD_WAITFOR_VIA_GATEWAY`, off
-by default) and the gateway URL and internal token are set. A wait that
-still holds a `bearer` is polled by the control plane itself until
-bearers are retired (ADR-0033 D4). What the poller does with each answer:
+by default) and the gateway URL and internal token are set.
+
+A wait names either a public `https://` URL or an API resource
+(`resource_id`) and a path under it, which reaches a private API with the
+resource's credential (ADR-0033 D3). The control plane checks a resource
+wait when it is created, and refuses it:
+
+- `resource_needs_gateway` when the polls do not run through the gateway;
+- `resource_not_granted` when the agent holds no live grant to an API
+  resource with that id;
+- `resource_needs_approval` when the resource needs owner approval for
+  each call, which a scheduled check cannot get. The rule is the
+  gateway's own, applied to the same grant.
+
+Waits carry no credentials (ADR-0033 D4). A request with `bearer` is
+refused with `bearer_retired`. A wait stored with one by an older release
+is stopped on its next check without a fetch: its bearer is cleared, it
+ends `failed` with the reason `bearer_retired`, and the agent is woken
+with a note that says how to create it again with `resource_id`.
+
+What the poller does with each answer:
 
 - `429 rate_limited`: the check is recorded as `skipped` and retried at
   the next interval. It does not count as a failure and does not clear
@@ -679,7 +697,8 @@ bearers are retired (ADR-0033 D4). What the poller does with each answer:
   task that says why, so it does not wait for a wake that will never
   come.
 - Anything else counts toward the 5 failures in a row that disable the
-  wait.
+  wait. The check that disables it wakes the agent with a "Wait stopped"
+  task carrying the last failure.
 
 - **Caller:** the control plane, with the internal token
   (`X-Skquad-Internal-Token`), as for `/internal/mcp/enumerate`. An

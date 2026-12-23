@@ -3109,8 +3109,11 @@ class WaitTool:
                         "'status', equals='success'), or {contains} "
                         "matches a substring of the body; optional "
                         "status_code pins the HTTP status (default any "
-                        "2xx). Use bearer for private APIs. deadline is "
-                        "RFC3339, at most 30 days out."
+                        "2xx). For a private API, pass resource_id (an "
+                        "API resource you hold a grant to) and a path "
+                        "under it as url; the platform adds the "
+                        "resource's credential. Never put a token in "
+                        "url. deadline is RFC3339, at most 30 days out."
                     ),
                     "parameters": {
                         "type": "object",
@@ -3126,11 +3129,17 @@ class WaitTool:
                             },
                             "url": {
                                 "type": "string",
-                                "description": "add: absolute https:// URL to poll.",
+                                "description": (
+                                    "add: absolute https:// URL to poll, or "
+                                    "with resource_id a path starting with /."
+                                ),
                             },
-                            "bearer": {
+                            "resource_id": {
                                 "type": "string",
-                                "description": "add: optional bearer token sent to the endpoint.",
+                                "description": (
+                                    "add: id of an API resource you hold a "
+                                    "grant to; url is then a path under it."
+                                ),
                             },
                             "task_id": {
                                 "type": "string",
@@ -3183,7 +3192,14 @@ class WaitTool:
 
     def _add(self, call: ToolCall) -> ToolResult:
         url = _arg_str(call, "url")
-        if not url.startswith("https://"):
+        resource_id = _arg_str(call, "resource_id")
+        if resource_id:
+            if not url.startswith("/") or url.startswith("//"):
+                return ToolResult(
+                    content="wait_for add: with resource_id, url must be a path starting with /",
+                    ok=False,
+                )
+        elif not url.startswith("https://"):
             return ToolResult(content="wait_for add: url must be an absolute https:// URL", ok=False)
         interval, interval_err = _parse_wait_interval(
             call.arguments.get("interval_seconds", WAIT_MIN_INTERVAL_SECONDS)
@@ -3207,9 +3223,8 @@ class WaitTool:
         title = _arg_str(call, "title")
         if title:
             body["title"] = title
-        bearer = _arg_str(call, "bearer")
-        if bearer:
-            body["bearer"] = bearer
+        if resource_id:
+            body["resource_id"] = resource_id
         task_id = _arg_str(call, "task_id")
         if task_id:
             body["task_id"] = task_id

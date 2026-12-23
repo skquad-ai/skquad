@@ -24,7 +24,7 @@ func TestSkipWaitCheckKeepsTheFailureCount(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create wait: %v", err)
 		}
-		if err := store.FailWaitCheck(ctx, w.ID, now, 5, "x"); err != nil {
+		if _, err := store.FailWaitCheck(ctx, w.ID, now, 5, "x"); err != nil {
 			t.Fatalf("fail check: %v", err)
 		}
 		next := now.Add(10 * time.Minute)
@@ -79,8 +79,12 @@ func TestFailWaitCheckDisablesAtTheLimit(t *testing.T) {
 			t.Fatalf("create wait: %v", err)
 		}
 		for i := 1; i <= 3; i++ {
-			if err := store.FailWaitCheck(ctx, w.ID, now, 3, "gave up"); err != nil {
+			disabled, err := store.FailWaitCheck(ctx, w.ID, now, 3, "gave up")
+			if err != nil {
 				t.Fatalf("fail check %d: %v", i, err)
+			}
+			if disabled != (i == 3) {
+				t.Fatalf("failure %d reported disabled=%v; only the third disables", i, disabled)
 			}
 			got, err := store.GetWait(ctx, w.ID)
 			if err != nil {
@@ -94,10 +98,49 @@ func TestFailWaitCheckDisablesAtTheLimit(t *testing.T) {
 				t.Fatalf("disabled_reason=%q, want %q", got.DisabledReason, "gave up")
 			}
 		}
+		if again, err := store.FailWaitCheck(ctx, w.ID, now, 3, "gave up"); err != nil || again {
+			t.Fatalf("a failure on a disabled wait: disabled=%v err=%v, want false/nil", again, err)
+		}
 		if err := store.DeleteWait(ctx, w.ID); err != nil {
 			t.Fatalf("delete wait: %v", err)
 		}
 	}
+	runOnBothStores(t, run)
+}
+
+// ADR-0033: resource_id round-trips, and a retired bearer is cleared.
+func TestWaitResourceIDAndBearerClear(t *testing.T) {
+	run := func(t *testing.T, store Store, agent *domain.Agent) {
+		ctx := context.Background()
+		now := time.Now().UTC().Truncate(time.Second)
+		w, err := store.CreateWait(ctx, &domain.Wait{
+			AgentID: agent.ID, SquadID: agent.SquadID, URL: "/repos/o/r/commits/abc/check-runs", ResourceID: "res-github",
+			IntervalSeconds: 600, Deadline: now.Add(time.Hour),
+			DoneWhen: json.RawMessage(`{"contains":"ok"}`), Enabled: true, NextCheckAt: now,
+			CreatedByType: "agent", CreatedByID: agent.ID,
+		})
+		if err != nil {
+			t.Fatalf("create wait: %v", err)
+		}
+		got, err := store.GetWait(ctx, w.ID)
+		if err != nil || got.ResourceID != "res-github" || got.URL != "/repos/o/r/commits/abc/check-runs" {
+			t.Fatalf("round trip: %+v err=%v", got, err)
+		}
+		if err := store.ClearWaitBearer(ctx, w.ID); err != nil {
+			t.Fatalf("clear bearer: %v", err)
+		}
+		if got, err := store.GetWait(ctx, w.ID); err != nil || got.Bearer != "" {
+			t.Fatalf("bearer after clear: %q err=%v", got.Bearer, err)
+		}
+		if err := store.DeleteWait(ctx, w.ID); err != nil {
+			t.Fatalf("delete wait: %v", err)
+		}
+	}
+	runOnBothStores(t, run)
+}
+
+func runOnBothStores(t *testing.T, run func(t *testing.T, store Store, agent *domain.Agent)) {
+	t.Helper()
 	t.Run("memory", func(t *testing.T) {
 		mem := NewMemoryStore()
 		squad, err := mem.CreateSquad(context.Background(), &domain.Squad{Name: "s"})
