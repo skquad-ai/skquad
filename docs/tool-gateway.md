@@ -636,8 +636,9 @@ platform-flag and grant checks. The runtime's answer keeps its shape:
 - **Grant:** a `search` grant, which is the derived grant on
   `system-search` (§6.1a). Without one the answer is `403 no_grant`.
 - **Request:** `{"query": "...", "maxResults": n}`. The query is required
-  and at most 2048 bytes, a limit the control plane's own handler never
-  had. `maxResults` is 0–20; 0 means the policy's `max_results`, and a
+  and at most 2048 bytes; the control plane applies the same limit
+  before it forwards or runs a search, so the answer does not depend on
+  the setting. `maxResults` is 0–20; 0 means the policy's `max_results`, and a
   request may ask for more than it: the policy value is a default, not a
   cap, as in the control plane's handler.
 - **Policy:** `provider` (default `duckduckgo`), `timeout_seconds`

@@ -36,6 +36,7 @@ const (
 	defaultSearchTimeoutSeconds = 20
 	defaultSearchMaxResults     = 8
 	searchMaxResultsCap         = 20
+	maxSearchQueryBytes         = 2048
 	toolsViewTimeLayout         = "2006-01-02T15:04:05Z07:00"
 )
 
@@ -284,6 +285,12 @@ func (s *Server) agentWebSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(req.Query) == "" {
 		writeError(w, http.StatusBadRequest, "bad_request", "query is required")
+		return
+	}
+	// The tool gateway's limit, applied on both paths so the answer does
+	// not depend on SKQUAD_WEBSEARCH_VIA_GATEWAY.
+	if len(strings.TrimSpace(req.Query)) > maxSearchQueryBytes {
+		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("query must be at most %d bytes", maxSearchQueryBytes))
 		return
 	}
 	if req.MaxResults < 0 || req.MaxResults > searchMaxResultsCap {

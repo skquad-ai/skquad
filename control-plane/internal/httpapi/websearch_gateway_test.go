@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -109,4 +110,18 @@ func TestSearchErrorCauseDropsTheURL(t *testing.T) {
 	got := searchErrorCause(err).Error()
 	require.NotContains(t, got, "private")
 	require.Contains(t, got, "context deadline exceeded")
+}
+
+func TestWebSearchQueryLimitIsTheSameOnBothPaths(t *testing.T) {
+	long := strings.Repeat("a", maxSearchQueryBytes+1)
+	for _, via := range []bool{false, true} {
+		var calls atomic.Int32
+		gw := searchGatewayStub(t, &calls, http.StatusOK, map[string]any{"results": []any{}})
+		handler, agentID, token, local := searchViaGatewayHandler(t, gw.URL, via)
+		var body map[string]map[string]string
+		doAgentJSON(t, handler, agentID, token, http.MethodPost, pathWebSearch, map[string]any{"query": long}, http.StatusBadRequest, &body)
+		require.Equal(t, "bad_request", body["error"]["code"])
+		require.Zero(t, calls.Load())
+		require.Empty(t, local.lastQuery)
+	}
 }
