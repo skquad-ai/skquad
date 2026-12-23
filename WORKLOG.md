@@ -4946,3 +4946,10 @@ D
   - web: 177 files and 2,521 tests pass.
   - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
 - Next: PR, CI, review by Sherlock. After the merge, check that the main scan has no encoding warning.
+
+## 2026-12-23 14:09 ACDT — S-459: ADR-0033 step 2 live on the k3s test cluster (Claude Code)
+- Objective: deploy 0.2.734 (#1207) and turn on toolGateway.webSearchViaGateway and waitForViaGateway, then check both tools live (Ross's request).
+- Files changed: none in this repo. Deploy by k3s-cluster c552ee6 (apiServer + toolGateway 0.2.734, settings off) and eb39fa5 (both settings on).
+- Commands: live API checks with the s457-live-check runner agent; web_search granted to it for the test and removed afterwards (grants restored to the same version tag); gateway audit lines pulled from the gateway pod.
+- Result: web_search returned 3 results; the gateway audit holds provider, query_bytes 22, query_sha256 (matches the trimmed query) and result_count 3, no query text. A wait on api.github.com matched on its first poll and woke the agent; the gateway audit shows operation wait_poll, via cp-on-behalf, the wait id, and detail {url_host, status, bytes} with no path. ArgoCD needed a manual refresh for both pushes.
+- Next: step 3 (bearer removal with resource_id on waits, refusal at creation for approval-gated resources, wake on the 5-failure disable); then step 4 (remove the direct paths and settings).
