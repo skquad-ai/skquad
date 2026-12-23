@@ -335,4 +335,19 @@ jobs:
           set -euo pipefail
           echo "$TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           helm package charts/skquad --version "$VERSION" --app-version "$VERSION" --destination dist
-          helm push "dist/skquad-$VERSION.tgz" "oci://ghcr.io/$GHCR_NAMESPACE/charts"
+          # GHCR intermittently answers the post-push Tag step with
+          # "failed to perform Tag on destination: sha256:...: not found"
+          # (read-after-write race on the manifest just uploaded). Observed on
+          # 0.2.726 (x2) and 0.2.730 (x2); a plain re-run of the same tgz
+          # succeeds, so retry the push itself. Do not pipe helm push —
+          # pipefail + tee would mask the exit code and the retry would never
+          # fire (see enorm-labs/event-junkie#5035).
+          for attempt in 1 2 3 4 5; do
+            if helm push "dist/skquad-$VERSION.tgz" "oci://ghcr.io/$GHCR_NAMESPACE/charts"; then
+              exit 0
+            fi
+            echo "helm push attempt $attempt/$((5)) failed; retrying in $((attempt * 15))s"
+            sleep $((attempt * 15))
+          done
+          echo "helm push failed after 5 attempts" >&2
+          exit 1
