@@ -465,19 +465,9 @@ func (r *AgentReconciler) applyBrowser(ctx context.Context, agent *skquadv1.Agen
 	setBrowserIdleSince(agent, idleSince)
 	replicas := browserReplicas(agent, cfg, currentReplicas, now)
 
-	// Per-squad cap, checked on every scale-up from zero. S-507: the
-	// squad's own setting wins over the platform value.
-	if replicas > 0 && currentReplicas == 0 {
-		limit, err := r.browserLimitForAgent(ctx, agent)
-		if err != nil {
-			return browserResult{}, err
-		}
-		if limit > 0 {
-			blocked, err := r.enforceBrowserSquadCap(ctx, agent, namespace, current, limit)
-			if err != nil || blocked != nil {
-				return browserResultOrZero(blocked), err
-			}
-		}
+	blocked, err := r.checkBrowserScaleUp(ctx, agent, namespace, current, currentReplicas, replicas)
+	if err != nil || blocked != nil {
+		return browserResultOrZero(blocked), err
 	}
 
 	// Secret and Service before the Deployment, so a pod never starts
@@ -502,6 +492,20 @@ func (r *AgentReconciler) applyBrowser(ctx context.Context, agent *skquadv1.Agen
 		r.eventf(agent, corev1.EventTypeNormal, "BrowserCreated", "created browser pod %s/%s", namespace, name)
 	}
 	return r.observeBrowser(ctx, agent, dep, replicas)
+}
+
+// checkBrowserScaleUp applies the per-squad cap, checked on every scale-up
+// from zero (S-507: the squad's own setting wins over the platform value;
+// 0 is no cap). A nil result means the browser may run as planned.
+func (r *AgentReconciler) checkBrowserScaleUp(ctx context.Context, agent *skquadv1.Agent, namespace string, current *appsv1.Deployment, currentReplicas, replicas int32) (*browserResult, error) {
+	if replicas == 0 || currentReplicas != 0 {
+		return nil, nil
+	}
+	limit, err := r.browserLimitForAgent(ctx, agent)
+	if err != nil || limit <= 0 {
+		return nil, err
+	}
+	return r.enforceBrowserSquadCap(ctx, agent, namespace, current, limit)
 }
 
 // currentBrowserDeployment reads the agent's browser Deployment; nil when

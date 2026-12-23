@@ -4854,6 +4854,22 @@ D
 - Result: all pass. The audit holds the provider, query length, SHA-256 and result count, never the query text; failed calls log a fixed detail because provider errors carry the query in their URL. The chart only adds optional env vars and an annotation, so it is safe ahead of the image.
 - Next: review; step 1c (the wait-poll on-behalf route).
 
+## 2026-12-23 10:46 ACDT — S-509 Sonar: applyBrowser cognitive complexity
+- Objective: clear go:S3776 on `AgentReconciler.applyBrowser` (operator/internal/controller/browser.go:451, 17 > 15). A PR scan reported it, and gocognit confirmed it on main cfb85ded. Sonar had not scanned main yet; Ross asked to fix it without waiting. Behaviour unchanged.
+- Files changed:
+  - operator/internal/controller/browser.go: the per-squad browser cap check moved into `checkBrowserScaleUp`. It checks only a scale-up from zero; a cap of 0 is no cap. It returns the quota result or nil. On error, `applyBrowser` returns the same zero result as before. Complexity: `applyBrowser` 9, `checkBrowserScaleUp` 4.
+  - operator/internal/controller/squad_browser_limit_test.go: `TestCheckBrowserScaleUp` covers at the cap (refused), under the cap, a browser already running, scaling to zero, no cap, and a squad list error.
+- Commands:
+  - operator: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - control-plane: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass, and the operator has no non-test function over 15.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
 ## 2026-12-23 10:55 ACDT — web dependency audit: es-toolkit and semver advisories (Claude Code)
 - Objective: the Security — SCA check failed on main and on every PR after two new npm advisories (GHSA-mc5p-3gj7-h877, es-toolkit, high; GHSA-rfgr-cjwv-66j6, semver 6, moderate).
 - Files changed: web/package-lock.json only (es-toolkit 1.52.0 → 1.54.0, pulled in by mermaid; semver 6.3.1 → 6.3.2, dev only).

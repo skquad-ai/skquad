@@ -4,6 +4,8 @@ package controller
 // the room its quota keeps for browser pods.
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -14,6 +16,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	skquadv1 "github.com/skquad-ai/skquad/operator/internal/api/v1"
 )
@@ -142,4 +145,65 @@ func TestSquadQuotaFollowsSquadBrowserSetting(t *testing.T) {
 			t.Errorf("quota %s = %s, want %s", name, got.String(), w)
 		}
 	}
+}
+
+// checkBrowserScaleUp: the per-squad cap applies only to a scale-up from
+// zero, and a cap of 0 is no cap.
+func TestCheckBrowserScaleUp(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	quota := func(t *testing.T, res *browserResult, err error) {
+		t.Helper()
+		if err != nil || res == nil || res.status == nil || res.status.Reason != "quota" {
+			t.Fatalf("got %+v, %v; want the quota result", res, err)
+		}
+	}
+	allowed := func(t *testing.T, res *browserResult, err error) {
+		t.Helper()
+		if err != nil || res != nil {
+			t.Fatalf("got %+v, %v; want nil, nil", res, err)
+		}
+	}
+
+	t.Run("scale-up from zero at the cap is refused", func(t *testing.T) {
+		_, r, agent := capEnv(t, `{"browsers":{"max_at_once":1}}`, 1)
+		res, err := r.checkBrowserScaleUp(ctx, agent, brNS, nil, 0, 1)
+		quota(t, res, err)
+	})
+	t.Run("scale-up from zero under the cap goes on", func(t *testing.T) {
+		_, r, agent := capEnv(t, `{"browsers":{"max_at_once":2}}`, 1)
+		res, err := r.checkBrowserScaleUp(ctx, agent, brNS, nil, 0, 1)
+		allowed(t, res, err)
+	})
+	t.Run("a running browser is not re-checked", func(t *testing.T) {
+		_, r, agent := capEnv(t, `{"browsers":{"max_at_once":1}}`, 1)
+		res, err := r.checkBrowserScaleUp(ctx, agent, brNS, nil, 1, 1)
+		allowed(t, res, err)
+	})
+	t.Run("scaling to zero is not checked", func(t *testing.T) {
+		_, r, agent := capEnv(t, `{"browsers":{"max_at_once":1}}`, 1)
+		res, err := r.checkBrowserScaleUp(ctx, agent, brNS, nil, 0, 0)
+		allowed(t, res, err)
+	})
+	t.Run("no cap", func(t *testing.T) {
+		_, r, agent := capEnv(t, "", 5)
+		r.Browser.MaxPerSquad = 0
+		res, err := r.checkBrowserScaleUp(ctx, agent, brNS, nil, 0, 1)
+		allowed(t, res, err)
+	})
+	t.Run("a squad list error fails the check", func(t *testing.T) {
+		c, r, agent := capEnv(t, "", 0)
+		boom := errors.New("boom")
+		r.Client = interceptor.NewClient(c.(client.WithWatch), interceptor.Funcs{
+			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+				if _, ok := list.(*skquadv1.SquadList); ok {
+					return boom
+				}
+				return cl.List(ctx, list, opts...)
+			},
+		})
+		if res, err := r.checkBrowserScaleUp(ctx, agent, brNS, nil, 0, 1); !errors.Is(err, boom) || res != nil {
+			t.Fatalf("got %+v, %v; want nil, boom", res, err)
+		}
+	})
 }
