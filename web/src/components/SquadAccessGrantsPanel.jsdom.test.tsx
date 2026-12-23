@@ -79,9 +79,9 @@ describe("table rendering", () => {
     expect(table).toBeInTheDocument();
     // ag1 resolves to the squad agent's name; raw id stays in the title.
     expect(within(table).getByText("worker")).toBeInTheDocument();
-    expect(within(table).getByText("agent")).toBeInTheDocument();
-    expect(within(table).getByText("talk")).toBeInTheDocument();
-    expect(within(table).getByText("add_task")).toBeInTheDocument();
+    expect(within(table).getByText("Agent")).toBeInTheDocument();
+    expect(within(table).getByText("Talk")).toBeInTheDocument();
+    expect(within(table).getByText("Add tasks")).toBeInTheDocument();
     expect(within(table).getByText("2026-12-01")).toBeInTheDocument();
   });
 
@@ -93,13 +93,13 @@ describe("table rendering", () => {
     renderPanel();
     expect(screen.getByText("ghost")).toBeInTheDocument();
     expect(screen.getByText("user-77")).toBeInTheDocument();
-    expect(screen.getByText("user")).toBeInTheDocument();
+    expect(screen.getByText("User")).toBeInTheDocument();
   });
 
   it("unknown permission tokens are dropped, empty shows no chips", () => {
     env.grants = [grant("g4", { permissions: "talk,teleport," }), grant("g5", { permissions: "" })];
     renderPanel();
-    expect(screen.getByText("talk")).toBeInTheDocument();
+    expect(screen.getByText("Talk")).toBeInTheDocument();
     expect(screen.queryByText("teleport")).not.toBeInTheDocument();
   });
 
@@ -165,7 +165,7 @@ describe("create form", () => {
     renderPanel();
     await userEvent.click(openCreateForm());
     await chooseOption(screen.getByLabelText("Grantee agent"), "ag2");
-    await userEvent.click(screen.getByLabelText("Permission add_task"));
+    await userEvent.click(screen.getByRole("switch", { name: "Add tasks" }));
     await userEvent.click(screen.getByRole("button", { name: "Create access grant" }));
     await waitFor(() =>
       expect(env.create).toHaveBeenCalledWith("tok", "sq1", {
@@ -174,7 +174,7 @@ describe("create form", () => {
         permissions: "talk,add_task",
       }),
     );
-    expect(await screen.findByText("Access granted (talk).")).toBeInTheDocument();
+    expect(await screen.findByText("Access granted (Talk).")).toBeInTheDocument();
     expect(env.refresh).toHaveBeenCalled();
   });
 
@@ -183,8 +183,8 @@ describe("create form", () => {
     await userEvent.click(openCreateForm());
     await chooseOption(screen.getByLabelText("Grantee type"), "user");
     await userEvent.type(screen.getByLabelText("Grantee user id"), " bob ");
-    await userEvent.click(screen.getByLabelText("Permission ping"));
-    await userEvent.click(screen.getByLabelText("Permission talk")); // uncheck default
+    await userEvent.click(screen.getByRole("switch", { name: "Ping" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Talk" })); // uncheck default
     await userEvent.click(screen.getByRole("button", { name: "Create access grant" }));
     await waitFor(() =>
       expect(env.create).toHaveBeenCalledWith("tok", "sq1", {
@@ -207,7 +207,7 @@ describe("create form", () => {
     renderPanel();
     await userEvent.click(openCreateForm());
     await chooseOption(screen.getByLabelText("Grantee agent"), "ag1");
-    await userEvent.click(screen.getByLabelText("Permission talk")); // uncheck the default
+    await userEvent.click(screen.getByRole("switch", { name: "Talk" })); // uncheck the default
     await userEvent.click(screen.getByRole("button", { name: "Create access grant" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Pick at least one permission.");
     expect(env.create).not.toHaveBeenCalled();
@@ -227,13 +227,13 @@ describe("empty + error states", () => {
   it("empty list renders the guiding empty state", () => {
     env.grants = [];
     renderPanel();
-    expect(screen.getByText("No access grants")).toBeInTheDocument();
+    expect(screen.getByText(/No access grants yet/)).toBeInTheDocument();
   });
 
   it("treats a non-array payload as empty", () => {
     env.grants = null as unknown as unknown[];
     renderPanel();
-    expect(screen.getByText("No access grants")).toBeInTheDocument();
+    expect(screen.getByText(/No access grants yet/)).toBeInTheDocument();
   });
 
   it("list fetch error is shown", () => {

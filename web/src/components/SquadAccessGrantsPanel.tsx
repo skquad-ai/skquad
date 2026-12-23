@@ -13,12 +13,11 @@
 // The backend grant carries no expiry and no tool scope (domain.
 // AccessGrant: grantee_type/grantee_id/permissions/granted_by/created_at)
 // — the UI renders exactly those fields; grants live until revoked.
-// Structure mirrors StandingGrantsPanel (list + confirm-gated revoke +
-// collapsed create form).
+// Laid out as a settings card (table + collapsed create form at the foot),
+// like the other sections of squad Settings.
 
 import { useCallback, useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { EmptyState } from "./EmptyState";
 import { useAuth } from "../lib/auth";
 import { useApi } from "../lib/useApi";
 import { createSquadAccessGrant, revokeAccessGrant } from "../lib/grantsApi";
@@ -26,9 +25,22 @@ import {
   ACCESS_GRANT_PERMISSIONS,
   parseAccessGrantPermissions,
   type AccessGrant,
+  type AccessGrantPermission,
 } from "../lib/grantsWorkflow";
 import type { Agent } from "../lib/api";
 import { Select } from "./Select";
+
+// Plain words for the backend's permission tokens.
+const PERMISSION_TEXT: Record<AccessGrantPermission, { label: string; hint: string }> = {
+  talk: { label: "Talk", hint: "Send messages to the squad's agents." },
+  add_task: { label: "Add tasks", hint: "Put new tasks on the squad's board." },
+  ping: { label: "Ping", hint: "Ping the squad's agents." },
+};
+
+function permissionList(raw: string): string {
+  const perms = parseAccessGrantPermissions(raw);
+  return perms.length ? perms.map((p) => PERMISSION_TEXT[p].label).join(", ") : "none";
+}
 
 function errMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -75,52 +87,49 @@ export function SquadAccessGrantsPanel({
   };
 
   return (
-    <section className="access-grants-panel">
-      <div className="section-head">
-        <h2>Access grants</h2>
-      </div>
-      <p className="access-grants-intro">
-        Direct grants let a user or agent interact with this squad (talk, add tasks).
-        They stay in effect until revoked here.
-      </p>
-      <AccessGrantCreateForm squadId={squadId} agents={agents} onCreated={list.refresh} />
-      {list.error ? <div className="notice error">{list.error}</div> : null}
-      {error ? <div className="notice error" role="alert">{error}</div> : null}
+    <div className="settings-card access-grants-card">
+      {list.error || error ? (
+        <div className="settings-card-notices">
+          {list.error ? <div className="notice error">{list.error}</div> : null}
+          {error ? (
+            <div className="notice error" role="alert">
+              {error}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {grants.length === 0 && !list.loading ? (
-        <EmptyState
-          title="No access grants"
-          hint="Grant a squad member or one of your agents direct access with the form above."
-        />
+        <p className="settings-empty">No access grants yet. A grant stays in effect until you revoke it.</p>
       ) : (
-        <table className="data-table access-grants-table" aria-label="Access grants">
+        <table className="settings-table" aria-label="Access grants">
           <thead>
             <tr>
-              <th>Grantee</th>
-              <th>Type</th>
-              <th>Permissions</th>
-              <th>Created</th>
-              <th aria-label="Actions" />
+              <th scope="col">Grantee</th>
+              <th scope="col">Type</th>
+              <th scope="col">Permissions</th>
+              <th scope="col">Granted</th>
+              <th scope="col" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
             {grants.map((g) => (
               <tr key={g.id} className="access-grant-row">
-                <td title={g.grantee_id}>{nameFor(g)}</td>
-                <td>{g.grantee_type}</td>
-                <td>
-                  {parseAccessGrantPermissions(g.permissions).map((p) => (
-                    <span key={p} className="chip chip-done access-grant-perm">
-                      {p}
-                    </span>
-                  ))}
+                <td title={g.grantee_id}>
+                  <span className="settings-table-name">{nameFor(g)}</span>
                 </td>
-                <td>{g.created_at ? g.created_at.slice(0, 10) : "—"}</td>
+                <td className="entity-meta">{g.grantee_type === "user" ? "User" : "Agent"}</td>
                 <td>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-danger access-grant-revoke"
-                    onClick={() => setPendingRevoke(g)}
-                  >
+                  <span className="access-grant-perms">
+                    {parseAccessGrantPermissions(g.permissions).map((p) => (
+                      <span key={p} className="chip chip-idle">
+                        {PERMISSION_TEXT[p].label}
+                      </span>
+                    ))}
+                  </span>
+                </td>
+                <td className="entity-meta">{g.created_at ? g.created_at.slice(0, 10) : "—"}</td>
+                <td className="access-grant-actions">
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPendingRevoke(g)}>
                     Revoke
                   </button>
                 </td>
@@ -129,21 +138,23 @@ export function SquadAccessGrantsPanel({
           </tbody>
         </table>
       )}
+      <AccessGrantCreateForm squadId={squadId} agents={agents} onCreated={list.refresh} />
       {pendingRevoke ? (
         <ConfirmDialog
           title="Revoke access grant"
-          body={`Stop ${pendingRevoke.grantee_type} “${nameFor(pendingRevoke)}” from using this squad? Its permissions (${pendingRevoke.permissions || "none"}) are removed immediately.`}
+          body={`Stop ${pendingRevoke.grantee_type} “${nameFor(pendingRevoke)}” from using this squad? Its permissions (${permissionList(pendingRevoke.permissions)}) are removed immediately.`}
           confirmLabel="Revoke"
           onConfirm={doRevoke}
           onClose={() => setPendingRevoke(null)}
         />
       ) : null}
-    </section>
+    </div>
   );
 }
 
-// AccessGrantCreateForm is the collapsed "New access grant" form, same
-// toggle pattern as GrantForms. Grantee type drives the picker: agents
+// AccessGrantCreateForm is the card's footer: a "New access grant" button
+// that opens the form in place (fields, permission switches, Cancel /
+// Create), styled like the other settings cards. Grantee type drives the picker: agents
 // come from the squad list the settings page already fetches; users are
 // typed by id (no owner-visible user-list endpoint exists).
 function AccessGrantCreateForm({
@@ -192,9 +203,10 @@ function AccessGrantCreateForm({
         grantee_id: granteeId,
         permissions: selectedPerms.join(","),
       });
-      setDone(`Access granted (${grant.permissions}).`);
+      setDone(`Access granted (${permissionList(grant.permissions)}).`);
       setAgentId("");
       setUserId("");
+      setOpen(false);
       onCreated();
     } catch (err) {
       setError(errMessage(err, "grant creation failed"));
@@ -203,89 +215,102 @@ function AccessGrantCreateForm({
     }
   };
 
+  const close = () => {
+    setOpen(false);
+    setError("");
+  };
+
+  if (!open) {
+    return (
+      <div className="access-grant-footer">
+        {done ? <output className="notice success">{done}</output> : null}
+        <button
+          type="button"
+          className="btn btn-sm"
+          aria-expanded={false}
+          onClick={() => {
+            setOpen(true);
+            setDone("");
+          }}
+        >
+          New access grant
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="access-grant-create-form">
-      <button
-        type="button"
-        className="btn btn-sm access-grant-form-toggle"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        New access grant
-      </button>
-      {open ? (
-        <div className="grant-create-fields">
-          <label className="field">
-            <span>Grantee type</span>
+    <div className="access-grant-form">
+      <div className="settings-grid cols-2">
+        <div className="field">
+          <span>Grantee type</span>
+          <Select
+            value={granteeType}
+            onChange={(v) => setGranteeType(v === "user" ? "user" : "agent")}
+            aria-label="Grantee type"
+            options={[
+              { value: "agent", label: "Agent" },
+              { value: "user", label: "User" },
+            ]}
+          />
+        </div>
+        {granteeType === "agent" ? (
+          <div className="field">
+            <span>Agent</span>
             <Select
-              value={granteeType}
-              onChange={(v) => {
-                setGranteeType(v === "user" ? "user" : "agent");
-                setDone("");
-              }}
-              aria-label="Grantee type"
-              options={[
-                { value: "agent", label: "Agent" },
-                { value: "user", label: "User" },
-              ]}
+              value={agentId}
+              onChange={setAgentId}
+              aria-label="Grantee agent"
+              options={[{ value: "", label: "Choose an agent" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]}
+            />
+            {agents.length === 0 ? <span className="field-hint">No agents in this squad yet.</span> : null}
+          </div>
+        ) : (
+          <label className="field">
+            <span>User id</span>
+            <input
+              value={userId}
+              onChange={(e) => setUserId(e.target.value)}
+              placeholder="The user's id"
+              aria-label="Grantee user id"
             />
           </label>
-          {granteeType === "agent" ? (
-            <label className="field">
-              <span>Agent</span>
-              <Select
-                value={agentId}
-                onChange={(v) => {
-                  setAgentId(v);
-                  setDone("");
-                }}
-                aria-label="Grantee agent"
-                options={[{ value: "", label: "— choose an agent —" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]}
-              />
-              {agents.length === 0 ? <span className="field-hint">No agents in this squad yet.</span> : null}
-            </label>
-          ) : (
-            <label className="field">
-              <span>User id</span>
-              <input
-                value={userId}
-                onChange={(e) => {
-                  setUserId(e.target.value);
-                  setDone("");
-                }}
-                placeholder="user id to grant access to"
-                aria-label="Grantee user id"
-              />
-            </label>
-          )}
-          <fieldset className="field">
-            <legend>Permissions</legend>
-            {ACCESS_GRANT_PERMISSIONS.map((p) => (
-              <label key={p} style={{ display: "block", cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={!!perms[p]}
-                  onChange={(e) => togglePerm(p, e.target.checked)}
-                  aria-label={`Permission ${p}`}
-                />{" "}
-                {p}
+        )}
+      </div>
+      <fieldset className="access-grant-perm-set">
+        <legend className="sr-only">Permissions</legend>
+        {ACCESS_GRANT_PERMISSIONS.map((p) => (
+          <div key={p} className="settings-row">
+            <div className="settings-row-text">
+              <label htmlFor={`access-grant-perm-${p}`} className="settings-row-title">
+                {PERMISSION_TEXT[p].label}
               </label>
-            ))}
-          </fieldset>
-          {error ? <div className="notice error" role="alert">{error}</div> : null}
-          {done ? <output className="notice success">{done}</output> : null}
-          <div className="confirmation-action-row">
-            <button
-              type="button"
-              className="btn btn-primary access-grant-create-submit"
-              disabled={busy}
-              onClick={submit}
-            >
-              {busy ? "Granting…" : "Create access grant"}
-            </button>
+              <span className="settings-row-hint">{PERMISSION_TEXT[p].hint}</span>
+            </div>
+            <input
+              id={`access-grant-perm-${p}`}
+              type="checkbox"
+              role="switch"
+              className="switch-input"
+              checked={!!perms[p]}
+              onChange={(e) => togglePerm(p, e.target.checked)}
+            />
           </div>
-        </div>
-      ) : null}
+        ))}
+      </fieldset>
+      <div className="access-grant-footer">
+        {error ? (
+          <div className="notice error" role="alert">
+            {error}
+          </div>
+        ) : null}
+        <button type="button" className="btn btn-sm btn-ghost" onClick={close}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={submit}>
+          {busy ? "Granting…" : "Create access grant"}
+        </button>
+      </div>
     </div>
   );
 }

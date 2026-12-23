@@ -115,9 +115,7 @@ export default function SquadSettingsPage() {
                 title="Access grants"
                 hint="Who may talk to this squad's agents, add tasks or ping them."
               >
-                <div className="settings-card settings-card-pad settings-embedded">
-                  <SquadAccessGrantsPanel squadId={squadId} agents={agents.data ?? []} />
-                </div>
+                <SquadAccessGrantsPanel squadId={squadId} agents={agents.data ?? []} />
               </SettingsSection>
             ) : null}
 

@@ -4696,6 +4696,42 @@ a.agent-pill:hover {
   color: var(--ink-muted);
 }
 
+/* Squad Settings → Access grants: the grants table, then a footer that
+   opens the create form in place. */
+.access-grant-perms {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.access-grant-actions {
+  text-align: right;
+}
+
+.access-grant-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: 12px var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.access-grant-footer > .notice {
+  margin: 0 auto 0 0;
+}
+
+.access-grant-form {
+  border-top: 1px solid var(--line);
+}
+
+.access-grant-perm-set {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* Blocks with their own markup inside a settings card: the section title
    already names them, so their top heading is for screen readers only. */
 .settings-embedded > section {

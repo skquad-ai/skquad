@@ -4845,6 +4845,12 @@ D
 - Result: all pass. Older gateways ignore grant types they don't route, so this ships before the gateway.
 - Next: review; step 1b (gateway search driver, on-behalf route, wait type).
 
+## 2026-12-23 03:30 ACDT — S-508 Squad Settings: Access grants section matches the other settings cards (Claude Code)
+- Objective: the Access grants section looked unlike the rest of squad Settings: an extra padded inner box, a full-width stretched checkbox per permission (the global `.field input` width rule), raw tokens (talk/add_task/ping), and a large centred empty state.
+- Files changed: web/src/components/SquadAccessGrantsPanel.tsx (+jsdom test): a plain settings card with a settings-table (plain permission words, Agent/User, quiet Revoke), a one-line empty state, and a "New access grant" footer that opens the form in place (grantee fields side by side, a switch row per permission, Cancel/Create). web/src/app/squads/[id]/settings/page.tsx drops the wrapper box for this section only. web/src/app/globals.css: scoped `access-grant-*` rules after `.settings-empty`.
+- Commands: vitest (panel + squad pages, 290 tests), tsc --noEmit, brace count on globals.css.
+- Result: PR for review; web image only. Not checked in a browser (no local stack running).
+- Next: review and web deploy by Sherlock, then a look at the live page.
 
 
 ## 2026-12-23 03:45 ACDT — S-459: ADR-0033 step 1b, web search in the tool gateway (Claude Code)
@@ -4853,6 +4859,29 @@ D
 - Commands: gofmt, go vet and the full tool-gateway suite in two parallel parts; gosec at -severity high (as CI) plus a full scan of the new packages; every step of the Helm CI job run locally; renders with and without per-agent browsers.
 - Result: all pass. The audit holds the provider, query length, SHA-256 and result count, never the query text; failed calls log a fixed detail because provider errors carry the query in their URL. The chart only adds optional env vars and an annotation, so it is safe ahead of the image.
 - Next: review; step 1c (the wait-poll on-behalf route).
+
+## 2026-12-23 10:46 ACDT — S-509 Sonar: applyBrowser cognitive complexity
+- Objective: clear go:S3776 on `AgentReconciler.applyBrowser` (operator/internal/controller/browser.go:451, 17 > 15). A PR scan reported it, and gocognit confirmed it on main cfb85ded. Sonar had not scanned main yet; Ross asked to fix it without waiting. Behaviour unchanged.
+- Files changed:
+  - operator/internal/controller/browser.go: the per-squad browser cap check moved into `checkBrowserScaleUp`. It checks only a scale-up from zero; a cap of 0 is no cap. It returns the quota result or nil. On error, `applyBrowser` returns the same zero result as before. Complexity: `applyBrowser` 9, `checkBrowserScaleUp` 4.
+  - operator/internal/controller/squad_browser_limit_test.go: `TestCheckBrowserScaleUp` covers at the cap (refused), under the cap, a browser already running, scaling to zero, no cap, and a squad list error.
+- Commands:
+  - operator: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - control-plane: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass, and the operator has no non-test function over 15.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 10:55 ACDT — web dependency audit: es-toolkit and semver advisories (Claude Code)
+- Objective: the Security — SCA check failed on main and on every PR after two new npm advisories (GHSA-mc5p-3gj7-h877, es-toolkit, high; GHSA-rfgr-cjwv-66j6, semver 6, moderate).
+- Files changed: web/package-lock.json only (es-toolkit 1.52.0 → 1.54.0, pulled in by mermaid; semver 6.3.1 → 6.3.2, dev only).
+- Commands: npm 11 `audit fix --package-lock-only`, `npm audit --audit-level=high --package-lock-only`, `npm ci`, vitest.
+- Result: 0 vulnerabilities; 177 test files, 2521 tests pass.
+- Next: review and merge; then re-run CI on open PRs.
 
 
 
