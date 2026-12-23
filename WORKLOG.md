@@ -4853,3 +4853,10 @@ D
 - Commands: gofmt, go vet and the full tool-gateway suite in two parallel parts; gosec at -severity high (as CI) plus a full scan of the new packages; every step of the Helm CI job run locally; renders with and without per-agent browsers.
 - Result: all pass. The audit holds the provider, query length, SHA-256 and result count, never the query text; failed calls log a fixed detail because provider errors carry the query in their URL. The chart only adds optional env vars and an annotation, so it is safe ahead of the image.
 - Next: review; step 1c (the wait-poll on-behalf route).
+
+## 2026-12-23 10:55 ACDT — web dependency audit: es-toolkit and semver advisories (Claude Code)
+- Objective: the Security — SCA check failed on main and on every PR after two new npm advisories (GHSA-mc5p-3gj7-h877, es-toolkit, high; GHSA-rfgr-cjwv-66j6, semver 6, moderate).
+- Files changed: web/package-lock.json only (es-toolkit 1.52.0 → 1.54.0, pulled in by mermaid; semver 6.3.1 → 6.3.2, dev only).
+- Commands: npm 11 `audit fix --package-lock-only`, `npm audit --audit-level=high --package-lock-only`, `npm ci`, vitest.
+- Result: 0 vulnerabilities; 177 test files, 2521 tests pass.
+- Next: review and merge; then re-run CI on open PRs.
