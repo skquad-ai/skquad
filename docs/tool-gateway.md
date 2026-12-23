@@ -674,7 +674,10 @@ wake; only the GET runs here.
   applies its policy, its own rate limit included. A resource that needs
   owner approval per call cannot be polled.
 - **Rate:** every poll counts against one per-agent bucket on
-  `system-wait` (`rate_per_min`), whichever driver runs it.
+  `system-wait`, whichever driver runs it, at the lowest `rate_per_min`
+  of the grant's config, ceiling and constraints. The rate is checked
+  before the API resource's grant, so a wait that is about to be
+  disabled may first be skipped for one more interval.
 - **Answer:** `200 {"status", "bodyB64", "truncated"}` for any upstream
   status; the wait's condition decides what it means. The refusals tell
   the control plane what to do with the wait:

@@ -296,3 +296,19 @@ func TestFetchOnBehalfFailuresKeepTheTargetOutOfTheAudit(t *testing.T) {
 	require.Equal(t, "fetch_failed", lastAudit(t, auditBuf).Detail)
 	require.NotContains(t, auditBuf.String(), "hidden-b")
 }
+
+func TestFetchOnBehalfRateIsTheTightestLayer(t *testing.T) {
+	st := newCPStub(t)
+	wait := waitGrantFor(10)
+	wait.Ceiling = json.RawMessage(`{"allow_private_network":true,"rate_per_min":1}`)
+	st.setGrants("agent-1", "", wait, policy.Grant{ResourceID: "res-1", ResourceType: "rest"})
+	rest := &stubRest{}
+	srv, _ := newWaitTestServer(t, st, rest)
+
+	// Both polls go through the API resource, so only the handler's
+	// bucket can refuse the second: it must use the ceiling's rate.
+	require.Equal(t, http.StatusOK, postOnBehalf(srv, onBehalfToken, onBehalfBody("agent-1", "wait-1", "/a", "res-1")).Code)
+	rec := postOnBehalf(srv, onBehalfToken, onBehalfBody("agent-1", "wait-2", "/b", "res-1"))
+	require.Equal(t, http.StatusTooManyRequests, rec.Code)
+	require.Equal(t, int32(1), rest.calls.Load())
+}

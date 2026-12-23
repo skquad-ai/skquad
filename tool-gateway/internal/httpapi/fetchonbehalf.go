@@ -79,12 +79,6 @@ type fetchOnBehalfResponse struct {
 	Truncated bool   `json:"truncated"`
 }
 
-// waitGrantConfig is the part of the system-wait config this route
-// reads itself; the web driver reads the rest.
-type waitGrantConfig struct {
-	RatePerMin int `json:"rate_per_min"`
-}
-
 // validOnBehalfID accepts one short token with no separators or
 // control characters.
 func validOnBehalfID(id string) bool {
@@ -155,16 +149,19 @@ func (s *Server) handleFetchOnBehalf(w http.ResponseWriter, r *http.Request) {
 	c.resource = waitGrant.ResourceID
 
 	// Every poll counts against the agent's system-wait bucket, through
-	// either driver. The web driver keeps its own bucket for the same
-	// grant at the same rate; it sees a subset of these calls, so it
-	// never refuses one this check allowed.
-	var cfg waitGrantConfig
-	if len(waitGrant.Config) > 0 && json.Unmarshal(waitGrant.Config, &cfg) != nil {
+	// either driver. The rate is the web driver's effective one (the
+	// lowest across config, ceiling and constraints). The web driver
+	// keeps its own bucket for the same grant at that rate and sees a
+	// subset of these calls, so it never refuses one this check allowed.
+	// The rate is checked before the API resource's grant, so a wait that
+	// is about to be disabled may first be skipped for up to one interval.
+	waitPol, err := webdriver.EffectivePolicy(waitGrant.Config, waitGrant.Ceiling, waitGrant.Constraints)
+	if err != nil {
 		c.emit(audit.DecisionDeny, http.StatusForbidden, "invalid_policy")
 		writeError(w, http.StatusForbidden, "denied", "invalid_policy")
 		return
 	}
-	if !s.waitLimits.Allow(ratelimit.Key(in.AgentID, waitGrant.ResourceID), cfg.RatePerMin, time.Now()) {
+	if !s.waitLimits.Allow(ratelimit.Key(in.AgentID, waitGrant.ResourceID), waitPol.RatePerMin, time.Now()) {
 		c.emit(audit.DecisionDeny, http.StatusTooManyRequests, "rate_limited")
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "wait polls are over the agent's rate")
 		return

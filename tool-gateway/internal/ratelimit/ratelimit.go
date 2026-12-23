@@ -3,6 +3,10 @@
 // rate (one minute of burst), refilled continuously at rate/60 tokens
 // per second. Keys are usually (agent id, resource id) pairs, so one
 // busy agent cannot use up another's budget.
+//
+// Buckets are never evicted. Their number is bounded by the agents and
+// resources the control plane knows, since keys come from validated ids
+// in policy snapshots, never from free request input.
 package ratelimit
 
 import (
