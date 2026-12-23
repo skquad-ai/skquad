@@ -317,6 +317,13 @@ spec:
             # with apiServer.runtimeToolGatewayUrl for an external gateway.
             - name: SKQUAD_TOOL_GATEWAY_URL
               value: {{ default (printf "http://%s.%s.svc.cluster.local:%v" (include "skquad.toolGatewayName" .) .Release.Namespace .Values.toolGateway.port) .Values.apiServer.runtimeToolGatewayUrl | quote }}
+            # ADR-0033: web_search and the wait_for polls through the
+            # gateway. Off until the gateway rollout is verified; an
+            # api-server image without the settings ignores them.
+            - name: SKQUAD_WEBSEARCH_VIA_GATEWAY
+              value: {{ .Values.toolGateway.webSearchViaGateway | default false | quote }}
+            - name: SKQUAD_WAITFOR_VIA_GATEWAY
+              value: {{ .Values.toolGateway.waitForViaGateway | default false | quote }}
             {{- end }}
             {{- if include "skquad.browserPerAgent" . }}
             # S-375: the CP writes spec.browser on Agent CRs of agents with

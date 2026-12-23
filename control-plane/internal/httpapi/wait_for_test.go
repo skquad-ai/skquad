@@ -50,7 +50,7 @@ func newTestWait(t *testing.T, agent *domain.Agent, doneWhen map[string]any) *do
 }
 
 func staticFetcher(status int, body string) waitFetcher {
-	return func(context.Context, string, string) (int, []byte, error) {
+	return func(context.Context, *domain.Wait) (int, []byte, error) {
 		return status, []byte(body), nil
 	}
 }
@@ -157,7 +157,7 @@ func TestWaitTickFailureCapDisables(t *testing.T) {
 	_, err := store.CreateWait(ctx, newTestWait(t, agent, map[string]any{"json_field": "status", "equals": "success"}))
 	require.NoError(t, err)
 
-	boom := func(context.Context, string, string) (int, []byte, error) {
+	boom := func(context.Context, *domain.Wait) (int, []byte, error) {
 		return 0, nil, errors.New("dial: no route to host")
 	}
 	base := time.Now().UTC().Add(-time.Minute)

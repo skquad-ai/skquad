@@ -180,8 +180,10 @@ func (p *PostgresStore) FinishWaitCheck(ctx context.Context, id string, outcome 
 func (p *PostgresStore) FailWaitCheck(ctx context.Context, id string, checkedAt time.Time, maxFailures int, reason string) error {
 	var disableExpr, reasonExpr string
 	if maxFailures > 0 {
-		disableExpr = `AND fail_count + 1 < $4`
-		reasonExpr = `CASE WHEN fail_count + 1 >= $4 THEN $5 ELSE disabled_reason END`
+		// $3 and $4 are maxFailures and reason, appended below. (They
+		// were numbered $4 and $5, which Postgres refused: $3 unused.)
+		disableExpr = `AND fail_count + 1 < $3`
+		reasonExpr = `CASE WHEN fail_count + 1 >= $3 THEN $4 ELSE disabled_reason END`
 	} else {
 		disableExpr = ``
 		reasonExpr = `disabled_reason`
@@ -200,5 +202,16 @@ func (p *PostgresStore) FailWaitCheck(ctx context.Context, id string, checkedAt 
 		args = append(args, maxFailures, reason)
 	}
 	_, err := p.pool.Exec(ctx, query, args...)
+	return mapPgErr(err)
+}
+
+func (p *PostgresStore) SkipWaitCheck(ctx context.Context, id string, checkedAt, next time.Time) error {
+	_, err := p.pool.Exec(ctx, `
+		UPDATE waits
+		SET last_check_at = $2,
+		    last_check_status = 'skipped',
+		    next_check_at = $3
+		WHERE id = $1
+	`, id, checkedAt, next)
 	return mapPgErr(err)
 }

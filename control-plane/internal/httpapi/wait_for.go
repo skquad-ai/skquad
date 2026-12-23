@@ -55,9 +55,11 @@ const (
 	waitMaxBodyBytes = 1 << 20 // 1 MiB
 )
 
-// waitFetcher performs one outbound check. Injected so tests never
+// waitFetcher performs one outbound check for w. Injected so tests never
 // touch the network and the SSRF posture lives in exactly one place.
-type waitFetcher func(ctx context.Context, url, bearer string) (int, []byte, error)
+// Besides ordinary errors it may return errWaitPollSkipped or a
+// *waitPollRefusedError (the tool gateway path, ADR-0033 D3).
+type waitFetcher func(ctx context.Context, w *domain.Wait) (int, []byte, error)
 
 // newGuardedFetcher builds the production fetcher: HTTPS-only client
 // whose dial step rejects any non-public address.
@@ -120,8 +122,8 @@ func newGuardedFetcher() waitFetcher {
 			return http.ErrUseLastResponse
 		},
 	}
-	return func(ctx context.Context, url, bearer string) (int, []byte, error) {
-		return fetchGuarded(client, ctx, url, bearer)
+	return func(ctx context.Context, w *domain.Wait) (int, []byte, error) {
+		return fetchGuarded(client, ctx, w.URL, w.Bearer)
 	}
 }
 
@@ -237,10 +239,9 @@ func checkWait(ctx context.Context, store Store, w *domain.Wait, now time.Time, 
 		recordWaitFailure(ctx, store, w.ID, now, err)
 		return false
 	}
-	status, body, err := fetch(ctx, w.URL, w.Bearer)
+	status, body, err := fetch(ctx, w)
 	if err != nil {
-		recordWaitFailure(ctx, store, w.ID, now, err)
-		return false
+		return handleWaitPollError(ctx, store, w, now, err)
 	}
 	matched, snippet := matchWaitResponse(dw, status, body)
 	switch {
@@ -314,8 +315,11 @@ func fireWait(ctx context.Context, store Store, w *domain.Wait, firedAt time.Tim
 		label = w.URL
 	}
 	title := fmt.Sprintf("Wait resolved: %s", label)
-	if status == domain.WaitStatusExpired {
+	switch status {
+	case domain.WaitStatusExpired:
 		title = fmt.Sprintf("Wait expired: %s", label)
+	case domain.WaitStatusFailed:
+		title = fmt.Sprintf("Wait stopped: %s", label)
 	}
 	body := fmt.Sprintf("Your wait_for on `%s` finished.\n\n%s\n\n---\nWait %s (%s) fired at %s",
 		w.URL, note, w.ID, status, firedAt.UTC().Format(time.RFC3339))

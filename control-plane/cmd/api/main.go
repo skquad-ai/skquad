@@ -103,7 +103,9 @@ func main() {
 	// S-330: wait_for poller. Claims due waits atomically and performs
 	// the outbound HTTPS check + condition eval in code (no LLM),
 	// waking the owner exactly once on match or deadline.
-	go httpapi.RunWaitPoller(context.Background(), store, httpapi.DefaultWaitPollTick)
+	// ADR-0033: through the tool gateway when SKQUAD_WAITFOR_VIA_GATEWAY
+	// is on.
+	go httpapi.RunWaitPollerWithFetcher(context.Background(), store, httpapi.DefaultWaitPollTick, httpapi.NewWaitFetcher(cfg))
 	slog.Info("started wait_for poller", "interval", httpapi.DefaultWaitPollTick)
 
 	providerKeys := setupProviderKeys(cfg, store)

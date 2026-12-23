@@ -4911,3 +4911,10 @@ D
   - web: 177 files and 2,521 tests pass.
   - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 12:44 ACDT — S-459: ADR-0033 step 2, control plane sends web_search and wait polls to the tool gateway (Claude Code)
+- Objective: behind two settings, both off by default, the control plane forwards web_search to the gateway's /v1/web/search and runs wait_for polls through its on-behalf route (ADR-0033 D6 step 2).
+- Files changed: control-plane config (SKQUAD_WEBSEARCH_VIA_GATEWAY, SKQUAD_WAITFOR_VIA_GATEWAY); httpapi/websearch_gateway.go (forwarding, error mapping) and builtin_tools_handlers.go (switch; the direct path's log drops the request URL, which carries the query); httpapi/wait_gateway.go (gateway fetcher; skipped / stopped / failure outcomes; bearer waits stay direct), wait_for.go (the fetcher gets the whole wait; "Wait stopped" wake title), cmd/api/main.go; storage SkipWaitCheck (memory + Postgres) and domain WaitStatusSkipped; storage/postgres_waits.go FailWaitCheck placeholder fix; chart toolGateway.webSearchViaGateway / waitForViaGateway (default false) and api-server env; docs/tool-gateway.md §6.1b/§6.1c; tests.
+- Commands: go vet; full control-plane suite in three parallel groups, storage against the local Postgres container; gosec -severity high; every Helm CI step.
+- Result: all pass. Found and fixed an old bug: on Postgres, FailWaitCheck numbered its parameters $4/$5 with $3 unused, so every call failed; failed checks were never counted and a wait never auto-disabled. In since S-330 (#325). New tests cover both stores.
+- Next: review; after deploy, turn the two settings on for the k3s test cluster and check a search and a wait live; then step 3 (bearer removal, resource_id on waits, refuse waits on approval-gated resources at creation).

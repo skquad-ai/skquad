@@ -152,3 +152,16 @@ func (m *MemoryStore) FailWaitCheck(_ context.Context, id string, checkedAt time
 	}
 	return nil
 }
+
+func (m *MemoryStore) SkipWaitCheck(_ context.Context, id string, checkedAt, next time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w, ok := m.waits[id]
+	if !ok {
+		return ErrNotFound
+	}
+	w.LastCheckAt = checkedAt.UTC()
+	w.LastCheckStatus = domain.WaitStatusSkipped
+	w.NextCheckAt = next.UTC()
+	return nil
+}

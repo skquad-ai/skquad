@@ -50,6 +50,9 @@ const (
 	WaitStatusMatched = "matched"
 	WaitStatusExpired = "expired"
 	WaitStatusFailed  = "failed"
+	// WaitStatusSkipped is a check the tool gateway refused for rate;
+	// it is retried at the next interval and is not a failure.
+	WaitStatusSkipped = "skipped"
 )
 
 // Wait is one durable external-condition watch owned by an agent.

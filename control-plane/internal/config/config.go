@@ -138,6 +138,13 @@ type Config struct {
 	ToolGatewayURL     string // SKQUAD_TOOL_GATEWAY_URL, e.g. http://tool-gateway.skquad-system.svc.cluster.local:8080
 	WebFetchViaGateway bool   // SKQUAD_WEBFETCH_VIA_GATEWAY, default true
 
+	// ADR-0033 step 2: web_search and the wait_for polls go through the
+	// tool gateway when these are true and ToolGatewayURL is set (the
+	// polls also need GatewayInternalToken). Both default to false; the
+	// chart turns them on after the gateway rollout is verified.
+	WebSearchViaGateway bool // SKQUAD_WEBSEARCH_VIA_GATEWAY, default false
+	WaitForViaGateway   bool // SKQUAD_WAITFOR_VIA_GATEWAY, default false
+
 	// TG-5 slice B2a: CP→gateway trusted-internal shared secret used for
 	// the reverse (control-plane-initiated) direction, e.g. MCP tool
 	// enumeration at registration (POST /internal/mcp/enumerate with
@@ -341,6 +348,8 @@ func load(checkAuth bool) (*Config, error) {
 		PlatformServices:          parsePlatformServices(os.Getenv("SKQUAD_PLATFORM_SERVICES")),
 		ToolGatewayURL:            strings.TrimRight(strings.TrimSpace(os.Getenv("SKQUAD_TOOL_GATEWAY_URL")), "/"),
 		WebFetchViaGateway:        envBool("SKQUAD_WEBFETCH_VIA_GATEWAY", true),
+		WebSearchViaGateway:       envBool("SKQUAD_WEBSEARCH_VIA_GATEWAY", false),
+		WaitForViaGateway:         envBool("SKQUAD_WAITFOR_VIA_GATEWAY", false),
 		GatewayInternalToken:      strings.TrimSpace(os.Getenv("SKQUAD_GATEWAY_INTERNAL_TOKEN")),
 		DriftIngestToken:          strings.TrimSpace(os.Getenv("SKQUAD_DRIFT_INGEST_TOKEN")),
 		SearchBraveAPIKey:         strings.TrimSpace(os.Getenv("SKQUAD_SEARCH_BRAVE_API_KEY")),

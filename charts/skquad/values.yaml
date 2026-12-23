@@ -754,6 +754,12 @@ toolGateway:
   enabled: true
   imagePullPolicy: IfNotPresent
   port: 8080
+  # ADR-0033: the control plane sends web_search to the gateway's
+  # /v1/web/search, and runs the wait_for polls through the gateway's
+  # on-behalf route, when these are true. Turn them on once the gateway
+  # image that serves both routes is running.
+  webSearchViaGateway: false
+  waitForViaGateway: false
   # Runtime kill switch (SKQUAD_TOOL_GATEWAY_ENABLED). Flip to false to make
   # the gateway refuse ALL non-health traffic without removing the Deployment.
   # Accepted: true/false, 1/0, yes/no, on/off. Any other value fails gateway
