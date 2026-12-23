@@ -71,6 +71,7 @@ func TestNormaliseToolPath(t *testing.T) {
 		"~/.ssh/id_rsa":    toolEventOutsideWorkspace,
 		`C:\Windows`:       toolEventOutsideWorkspace,
 		"a\x00b\x1bc.txt":  "a\uFFFDb\uFFFDc.txt",
+		"a\xffb.txt":       "a\uFFFDb.txt",
 		// A credential shape redacts its whole token run.
 		"keys/" + teAWSKey: toolEventRedacted,
 		"tok/" + teGHToken: toolEventRedacted,

@@ -4918,3 +4918,24 @@ D
 - Commands: go vet; full control-plane suite in three parallel groups, storage against the local Postgres container; gosec -severity high; every Helm CI step.
 - Result: all pass. Found and fixed an old bug: on Postgres, FailWaitCheck numbered its parameters $4/$5 with $3 unused, so every call failed; failed checks were never counted and a wait never auto-disabled. In since S-330 (#325). New tests cover both stores.
 - Next: review; after deploy, turn the two settings on for the k3s test cluster and check a search and a wait live; then step 3 (bearer removal, resource_id on waits, refuse waits on approval-gated resources at creation).
+
+## 2026-12-23 13:11 ACDT — S-512 Sonar: agentWebSearch complexity, duplicated search error, U+FFFD encoding warning
+- Objective: clear the failing quality gate and the scanner's file-encoding warning, as Ross asked. PR scan b454d656 showed 2 issues, and both are on main 3642596f. Behaviour unchanged.
+- Files changed (control-plane/internal/httpapi):
+  - builtin_tools_handlers.go (go:S3776, `agentWebSearch` 18 → 8): three helpers split out.
+    - `webSearchAllowed`: tool config, platform flag, then the agent's grant. Same refusals in the same order.
+    - `searchRequestProblem`: the bad_request message for the trimmed query and maxResults, in the old order.
+    - `searchMaxResults`: the request's value, else the policy's, else the default.
+  - builtin_tools_handlers.go and websearch_gateway.go (go:S1192): "search provider request failed" is the constant `msgSearchProviderFailed`, used in all 5 places.
+  - tool_events_normalise.go: the two literal U+FFFD characters are now `utf8.RuneError`. The scanner read the literal as a decoding error: "Invalid character encountered … line 258" was the cause of the warning. The compiled code is the same.
+  - Tests: new web_search_request_test.go covers `searchRequestProblem`, with the limits and order, and `searchMaxResults`. TestNormaliseToolPath gains an invalid-UTF-8 case for the `ToValidUTF8` line.
+- Commands:
+  - control-plane: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - operator and tool-gateway: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass. The only control-plane function over 15 in gocognit is RegisterEmbedderGatewayModel (17), which Sonar does not flag.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock. After the merge, check that the main scan has no encoding warning.

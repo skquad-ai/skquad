@@ -53,13 +53,13 @@ func (s *Server) webSearchViaGateway(w http.ResponseWriter, r *http.Request, que
 		// The error carries the gateway URL, never the query (it is in
 		// the body), but log only that the call failed.
 		log.Printf("web_search gateway unreachable agent=%s", principal.Agent.ID)
-		writeError(w, http.StatusBadGateway, "search_provider_error", "search provider request failed")
+		writeError(w, http.StatusBadGateway, "search_provider_error", msgSearchProviderFailed)
 		return
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "search_provider_error", "search provider request failed")
+		writeError(w, http.StatusBadGateway, "search_provider_error", msgSearchProviderFailed)
 		return
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -71,7 +71,7 @@ func (s *Server) webSearchViaGateway(w http.ResponseWriter, r *http.Request, que
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		log.Printf("web_search gateway bad response agent=%s", principal.Agent.ID)
-		writeError(w, http.StatusBadGateway, "search_provider_error", "search provider request failed")
+		writeError(w, http.StatusBadGateway, "search_provider_error", msgSearchProviderFailed)
 		return
 	}
 	if out.Results == nil {
@@ -99,6 +99,6 @@ func writeGatewaySearchError(w http.ResponseWriter, agentID string, status int, 
 	case status == http.StatusBadGateway && e.Error == "search_provider_unavailable":
 		writeError(w, http.StatusBadGateway, "search_provider_unavailable", "the configured search provider has no API key on the tool gateway")
 	default:
-		writeError(w, http.StatusBadGateway, "search_provider_error", "search provider request failed")
+		writeError(w, http.StatusBadGateway, "search_provider_error", msgSearchProviderFailed)
 	}
 }

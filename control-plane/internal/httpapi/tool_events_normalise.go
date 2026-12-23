@@ -255,10 +255,10 @@ func normaliseToolName(s string) string {
 // paths become "<outside-workspace>", secrets are redacted
 // (redactToolPath), and the result is at most 256 bytes.
 func normaliseToolPath(s string) string {
-	s = strings.ToValidUTF8(s, "�")
+	s = strings.ToValidUTF8(s, string(utf8.RuneError))
 	s = strings.Map(func(r rune) rune {
 		if isHiddenRune(r) {
-			return '�'
+			return utf8.RuneError
 		}
 		return r
 	}, s)

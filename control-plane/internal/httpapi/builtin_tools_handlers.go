@@ -254,25 +254,8 @@ func (s *Server) myExecRuntimePolicy(r *http.Request, agentID string, policy jso
 // results and never sees the key (ADR-0012 §2/§3).
 func (s *Server) agentWebSearch(w http.ResponseWriter, r *http.Request) {
 	principal := currentAgent(r.Context())
-	cfg, err := s.store.GetBuiltinTool(r.Context(), domain.BuiltinToolWebSearch)
-	if err != nil && !errors.Is(err, storage.ErrNotFound) {
-		writeStorageError(w, err)
-		return
-	}
-	if err != nil || cfg == nil || !cfg.Enabled {
-		writeError(w, http.StatusForbidden, "tool_disabled", "web_search is disabled by platform policy")
-		return
-	}
-	// S-390: the platform flag alone is not enough — the agent must hold
-	// the web_search built-in grant (checked after the platform flag so a
-	// platform-disabled tool keeps answering tool_disabled).
-	held, err := s.store.AgentHoldsBuiltinGrant(r.Context(), principal.Agent.ID, domain.BuiltinToolWebSearch)
-	if err != nil {
-		writeStorageError(w, err)
-		return
-	}
-	if !held {
-		writeError(w, http.StatusForbidden, "tool_not_granted", "web_search is not granted to this agent")
+	cfg, ok := s.webSearchAllowed(w, r, principal.Agent.ID)
+	if !ok {
 		return
 	}
 
@@ -283,29 +266,13 @@ func (s *Server) agentWebSearch(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if strings.TrimSpace(req.Query) == "" {
-		writeError(w, http.StatusBadRequest, "bad_request", "query is required")
-		return
-	}
-	// The tool gateway's limit, applied on both paths so the answer does
-	// not depend on SKQUAD_WEBSEARCH_VIA_GATEWAY.
-	if len(strings.TrimSpace(req.Query)) > maxSearchQueryBytes {
-		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("query must be at most %d bytes", maxSearchQueryBytes))
-		return
-	}
-	if req.MaxResults < 0 || req.MaxResults > searchMaxResultsCap {
-		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("maxResults must be between 1 and %d", searchMaxResultsCap))
+	if msg := searchRequestProblem(req.Query, req.MaxResults); msg != "" {
+		writeError(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}
 
 	providerName, timeout := s.webSearchPolicy(cfg)
-	maxResults := defaultSearchMaxResults
-	if policyMax := policyInt(cfg.Policy, "maxResults"); policyMax > 0 {
-		maxResults = policyMax
-	}
-	if req.MaxResults > 0 {
-		maxResults = req.MaxResults
-	}
+	maxResults := searchMaxResults(cfg.Policy, req.MaxResults)
 
 	// ADR-0033: forward to the tool gateway when switched on.
 	if s.cfg != nil && s.cfg.WebSearchViaGateway && s.cfg.ToolGatewayURL != "" {
@@ -328,13 +295,73 @@ func (s *Server) agentWebSearch(w http.ResponseWriter, r *http.Request) {
 		// holds the provider URL with the query in it. Log the cause
 		// without the URL.
 		log.Printf("web_search proxy error agent=%s provider=%s: %v", principal.Agent.ID, providerName, searchErrorCause(err))
-		writeError(w, http.StatusBadGateway, "search_provider_error", "search provider request failed")
+		writeError(w, http.StatusBadGateway, "search_provider_error", msgSearchProviderFailed)
 		return
 	}
 	if results == nil {
 		results = []search.Result{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+}
+
+// msgSearchProviderFailed is the web_search answer for a provider or
+// gateway failure; it never carries the query or the cause.
+const msgSearchProviderFailed = "search provider request failed"
+
+// webSearchAllowed loads the web_search tool config and checks that the
+// platform has it on and the agent holds its grant, writing the refusal
+// when not. S-390: the platform flag alone is not enough; the grant is
+// checked after it, so a platform-disabled tool keeps answering
+// tool_disabled.
+func (s *Server) webSearchAllowed(w http.ResponseWriter, r *http.Request, agentID string) (*domain.BuiltinToolConfig, bool) {
+	cfg, err := s.store.GetBuiltinTool(r.Context(), domain.BuiltinToolWebSearch)
+	if err != nil && !errors.Is(err, storage.ErrNotFound) {
+		writeStorageError(w, err)
+		return nil, false
+	}
+	if err != nil || cfg == nil || !cfg.Enabled {
+		writeError(w, http.StatusForbidden, "tool_disabled", "web_search is disabled by platform policy")
+		return nil, false
+	}
+	held, err := s.store.AgentHoldsBuiltinGrant(r.Context(), agentID, domain.BuiltinToolWebSearch)
+	if err != nil {
+		writeStorageError(w, err)
+		return nil, false
+	}
+	if !held {
+		writeError(w, http.StatusForbidden, "tool_not_granted", "web_search is not granted to this agent")
+		return nil, false
+	}
+	return cfg, true
+}
+
+// searchRequestProblem is the bad_request message for a web_search
+// request, or "" when it is valid. The query limit is the tool
+// gateway's, applied on both paths so the answer does not depend on
+// SKQUAD_WEBSEARCH_VIA_GATEWAY. A maxResults of 0 means "not set".
+func searchRequestProblem(query string, maxResults int) string {
+	query = strings.TrimSpace(query)
+	switch {
+	case query == "":
+		return "query is required"
+	case len(query) > maxSearchQueryBytes:
+		return fmt.Sprintf("query must be at most %d bytes", maxSearchQueryBytes)
+	case maxResults < 0 || maxResults > searchMaxResultsCap:
+		return fmt.Sprintf("maxResults must be between 1 and %d", searchMaxResultsCap)
+	}
+	return ""
+}
+
+// searchMaxResults is the request's maxResults when set, else the
+// policy's when positive, else the default.
+func searchMaxResults(policy json.RawMessage, requested int) int {
+	if requested > 0 {
+		return requested
+	}
+	if policyMax := policyInt(policy, "maxResults"); policyMax > 0 {
+		return policyMax
+	}
+	return defaultSearchMaxResults
 }
 
 // webSearchPolicy reads provider + timeout from the validated policy
