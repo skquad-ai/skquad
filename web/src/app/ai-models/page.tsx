@@ -140,7 +140,7 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
       setReport(formatCascadeReport(rep));
       models.refresh();
     } catch (err) {
-      setReport(`Deprecate failed: ${err instanceof Error ? err.message : "unknown error"}`);
+      setReport(`Deprecate failed: ${errorMessage(err, "unknown error")}`);
     }
   }
 
@@ -151,66 +151,33 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
 
   function modelActions(m: AIModel) {
     return (
-      <>
-        <button type="button" className="btn btn-sm" onClick={() => setEditingModel(m)}>
-          Edit
-        </button>
-        {m.status === "active" ? (
-          <button
-            type="button"
-            className="btn btn-sm btn-danger"
-            onClick={() => {
-              deprecate(m);
-            }}
-          >
-            Deprecate
-          </button>
-        ) : null}
-        <DeleteAIModelButton
-          model={m}
-          onDeleted={() => {
-            models.refresh();
-          }}
-        />
-      </>
+      <ModelRowActions
+        model={m}
+        onEdit={() => setEditingModel(m)}
+        onDeprecate={() => {
+          deprecate(m);
+        }}
+        onDeleted={() => {
+          models.refresh();
+        }}
+      />
     );
   }
 
   function providerActions(p: AIProvider) {
     return (
-      <>
-        {p.status === "active" ? (
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => recheck(p.id)}
-            disabled={health[p.id]?.state === "checking"}
-          >
-            Recheck
-          </button>
-        ) : null}
-        <button type="button" className="btn btn-sm" onClick={() => setEditingProvider(p)}>
-          Edit
-        </button>
-        {p.status === "active" ? (
-          <button
-            type="button"
-            className="btn btn-sm btn-danger"
-            onClick={() => {
-              deprecateProvider(p);
-            }}
-          >
-            Deprecate
-          </button>
-        ) : null}
-        <DeleteResourceButton
-          path={`/registry/ai-providers/${p.id}`}
-          name={p.name}
-          onDeleted={() => {
-            providers.refresh();
-          }}
-        />
-      </>
+      <ProviderRowActions
+        provider={p}
+        checking={health[p.id]?.state === "checking"}
+        onRecheck={() => recheck(p.id)}
+        onEdit={() => setEditingProvider(p)}
+        onDeprecate={() => {
+          deprecateProvider(p);
+        }}
+        onDeleted={() => {
+          providers.refresh();
+        }}
+      />
     );
   }
 
@@ -221,8 +188,15 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
     errors: [providers.error, models.error],
     isAdmin,
   });
-  // Admin-only controls: a member's page has no register buttons or actions.
-  const registerProvider = isAdmin ? () => setCreatingProvider(true) : undefined;
+  // Admin-only controls: a member's page has no register buttons or row actions.
+  const admin = isAdmin
+    ? {
+        providerActions,
+        modelActions,
+        registerProvider: () => setCreatingProvider(true),
+        registerModel: () => setCreatingModel(true),
+      }
+    : undefined;
 
   return (
     <section className="ai-models">
@@ -230,7 +204,7 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
       {providers.error ? <div className="notice error">{providers.error}</div> : null}
       {models.error ? <div className="notice error">{models.error}</div> : null}
       {empty ? (
-        <ModelsEmpty onRegisterProvider={registerProvider} />
+        <ModelsEmpty onRegisterProvider={admin?.registerProvider} />
       ) : (
         <ModelsOverview
           landscape={landscape}
@@ -238,16 +212,16 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
           groups={groups}
           health={health}
           colors={colors}
-          actions={isAdmin ? providerActions : undefined}
-          onRegister={registerProvider}
+          actions={admin?.providerActions}
+          onRegister={admin?.registerProvider}
         />
       )}
       <ModelsSection
         count={modelList.length}
         groups={modelGroups}
         maxContext={maxContext}
-        actions={isAdmin ? modelActions : undefined}
-        onRegister={isAdmin ? () => setCreatingModel(true) : undefined}
+        actions={admin?.modelActions}
+        onRegister={admin?.registerModel}
       />
       {isAdmin && (creatingModel || editingModel) && (
         <AIModelModal
@@ -280,6 +254,60 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
         />
       )}
     </section>
+  );
+}
+
+// ModelRowActions are an admin's buttons on a model row. Only an active
+// model can be deprecated.
+function ModelRowActions({ model, onEdit, onDeprecate, onDeleted }: {
+  readonly model: AIModel;
+  readonly onEdit: () => void;
+  readonly onDeprecate: () => void;
+  readonly onDeleted: () => void;
+}) {
+  return (
+    <>
+      <button type="button" className="btn btn-sm" onClick={onEdit}>
+        Edit
+      </button>
+      {model.status === "active" ? (
+        <button type="button" className="btn btn-sm btn-danger" onClick={onDeprecate}>
+          Deprecate
+        </button>
+      ) : null}
+      <DeleteAIModelButton model={model} onDeleted={onDeleted} />
+    </>
+  );
+}
+
+// ProviderRowActions are an admin's buttons on a provider card. Only an
+// active provider can be rechecked or deprecated.
+function ProviderRowActions({ provider, checking, onRecheck, onEdit, onDeprecate, onDeleted }: {
+  readonly provider: AIProvider;
+  readonly checking: boolean;
+  readonly onRecheck: () => void;
+  readonly onEdit: () => void;
+  readonly onDeprecate: () => void;
+  readonly onDeleted: () => void;
+}) {
+  const active = provider.status === "active";
+  return (
+    <>
+      {active ? (
+        <button type="button" className="btn btn-sm" onClick={onRecheck} disabled={checking}>
+          Recheck
+        </button>
+      ) : null}
+      <button type="button" className="btn btn-sm" onClick={onEdit}>
+        Edit
+      </button>
+      {active ? (
+        <button type="button" className="btn btn-sm btn-danger" onClick={onDeprecate}>
+          Deprecate
+        </button>
+      ) : null}
+      <DeleteResourceButton path={`/registry/ai-providers/${provider.id}`} name={provider.name} onDeleted={onDeleted} />
+    </>
   );
 }
 
