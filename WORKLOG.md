@@ -4891,3 +4891,23 @@ D
 - Commands: gofmt, go vet, full tool-gateway suite in two parallel parts, gosec at -severity high.
 - Result: all pass. Every poll, refused or not, is audited with via=cp-on-behalf and the wait id, without the URL.
 - Next: open the PR once step 1b (#1200) has merged; then step 2 (control-plane facades behind SKQUAD_WEBSEARCH_VIA_GATEWAY / SKQUAD_WAITFOR_VIA_GATEWAY).
+
+## 2026-12-23 11:36 ACDT — S-510 Sonar: handleFetchOnBehalf cognitive complexity
+- Objective: clear the 1 open SonarQube issue on main da5eb651 (go:S3776, tool-gateway/internal/httpapi/fetchonbehalf.go:118, `handleFetchOnBehalf` 16 > 15; quality gate ERROR). Behaviour unchanged.
+- Files changed: tool-gateway/internal/httpapi/fetchonbehalf.go (+ new fetchonbehalf_parts_test.go).
+  - `waitPollAllowed`: the system-wait rate check. It returns the same invalid_policy 403 and rate_limited 429 as before, with the same audit details.
+  - `onBehalfTarget`: picks the grant, driver and payload (web under the wait grant, or a GET through the named rest resource). It returns a nil grant when the agent has no grant to that resource; the handler then refuses with no_rest_grant, as before. The audit resource still becomes `rest:<id>` only after that check.
+  - `handleFetchOnBehalf` scores 14 in gocognit; main's version scores 16 there too, the same as Sonar.
+  - Tests:
+    - `TestOnBehalfTarget`: web, rest with a grant, and rest without one.
+    - `TestWaitPollAllowed`: allowed, over the rate, the per-agent bucket, and an invalid policy.
+- Commands:
+  - tool-gateway: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - control-plane and operator: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass, and the tool-gateway has no non-test function over 15.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.

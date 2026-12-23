@@ -148,37 +148,18 @@ func (s *Server) handleFetchOnBehalf(w http.ResponseWriter, r *http.Request) {
 	}
 	c.resource = waitGrant.ResourceID
 
-	// Every poll counts against the agent's system-wait bucket, through
-	// either driver. The rate is the web driver's effective one (the
-	// lowest across config, ceiling and constraints). The web driver
-	// keeps its own bucket for the same grant at that rate and sees a
-	// subset of these calls, so it never refuses one this check allowed.
-	// The rate is checked before the API resource's grant, so a wait that
-	// is about to be disabled may first be skipped for up to one interval.
-	waitPol, err := webdriver.EffectivePolicy(waitGrant.Config, waitGrant.Ceiling, waitGrant.Constraints)
-	if err != nil {
-		c.emit(audit.DecisionDeny, http.StatusForbidden, "invalid_policy")
-		writeError(w, http.StatusForbidden, "denied", "invalid_policy")
-		return
-	}
-	if !s.waitLimits.Allow(ratelimit.Key(in.AgentID, waitGrant.ResourceID), waitPol.RatePerMin, time.Now()) {
-		c.emit(audit.DecisionDeny, http.StatusTooManyRequests, "rate_limited")
-		writeError(w, http.StatusTooManyRequests, "rate_limited", "wait polls are over the agent's rate")
+	if !s.waitPollAllowed(w, c, in.AgentID, waitGrant) {
 		return
 	}
 
-	grant, driverName := waitGrant, "web"
-	var payload any = webdriver.Request{URL: in.URL}
+	grant, driverName, payload := onBehalfTarget(principal, waitGrant, in)
+	if grant == nil {
+		c.emit(audit.DecisionDeny, http.StatusForbidden, "no_rest_grant")
+		writeError(w, http.StatusForbidden, "no_grant", "agent has no grant to this rest resource")
+		return
+	}
 	if in.ResourceID != "" {
-		grant = findGrant(principal, "rest", in.ResourceID)
-		if grant == nil {
-			c.emit(audit.DecisionDeny, http.StatusForbidden, "no_rest_grant")
-			writeError(w, http.StatusForbidden, "no_grant", "agent has no grant to this rest resource")
-			return
-		}
 		c.resource = "rest:" + in.ResourceID
-		driverName = "rest"
-		payload = restdriver.Request{Method: http.MethodGet, Path: in.URL}
 	}
 	if required, _ := policy.ConfirmationRequirement(grant, driverOperation(driverName)); required {
 		c.emit(audit.DecisionDeny, http.StatusForbidden, "confirmation_required")
@@ -211,6 +192,40 @@ func (s *Server) handleFetchOnBehalf(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeDriverResponse(w, &drivers.Response{StatusCode: http.StatusOK, Body: out, AuditDetail: onBehalfAuditDetail(in, out)}, c, grant)
+}
+
+// waitPollAllowed counts the poll against the agent's system-wait bucket
+// and writes the refusal when it is over. Every poll counts, through
+// either driver. The rate is the web driver's effective one (the lowest
+// across config, ceiling and constraints). The web driver keeps its own
+// bucket for the same grant at that rate and sees a subset of these
+// calls, so it never refuses one this check allowed. The rate is checked
+// before the API resource's grant, so a wait that is about to be
+// disabled may first be skipped for up to one interval.
+func (s *Server) waitPollAllowed(w http.ResponseWriter, c *callAudit, agentID string, waitGrant *policy.Grant) bool {
+	waitPol, err := webdriver.EffectivePolicy(waitGrant.Config, waitGrant.Ceiling, waitGrant.Constraints)
+	if err != nil {
+		c.emit(audit.DecisionDeny, http.StatusForbidden, "invalid_policy")
+		writeError(w, http.StatusForbidden, "denied", "invalid_policy")
+		return false
+	}
+	if !s.waitLimits.Allow(ratelimit.Key(agentID, waitGrant.ResourceID), waitPol.RatePerMin, time.Now()) {
+		c.emit(audit.DecisionDeny, http.StatusTooManyRequests, "rate_limited")
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "wait polls are over the agent's rate")
+		return false
+	}
+	return true
+}
+
+// onBehalfTarget picks the grant, driver and payload for the poll: the
+// web driver under the wait grant, or a GET through the named API (rest)
+// resource. The grant is nil when the agent has no grant to that
+// resource.
+func onBehalfTarget(principal *auth.AgentPrincipal, waitGrant *policy.Grant, in fetchOnBehalfRequest) (*policy.Grant, string, any) {
+	if in.ResourceID == "" {
+		return waitGrant, "web", webdriver.Request{URL: in.URL}
+	}
+	return findGrant(principal, "rest", in.ResourceID), "rest", restdriver.Request{Method: http.MethodGet, Path: in.URL}
 }
 
 const msgOnBehalfFailed = "poll failed (blocked by policy or unreachable target)"
