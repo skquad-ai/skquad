@@ -319,7 +319,7 @@ explicitly granted object — never an implicit hole.
   >   keeps the pod NotReady until the policy lands; a reachable dial in
   >   that window just resets the streak.
   > - **Dispatch gate:** every tool dispatch route
-  >   (`/v1/echo`, `/v1/web/fetch`, `/v1/rest/*`, `/v1/mcp/*/call`,
+  >   (`/v1/echo`, `/v1/web/fetch`, `/v1/web/search`, `/v1/rest/*`, `/v1/mcp/*/call`,
   >   `/v1/ssh/*`, `/git/*`, `/internal/mcp/enumerate`) also refuses with
   >   `503 {"error":"boundary_unconfirmed"}` while the fence is
   >   unconfirmed, right after the kill switch and before authn. Readiness
@@ -619,6 +619,33 @@ two system resources, each with a resource type of its own (migration
   `web`, so a `search` or `wait` grant never opens `web_fetch`.
 - Grant requests on either resource are refused (409
   `system_resource_follows_builtin`).
+
+### 6.1b `search` driver ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md))
+
+`POST /v1/web/search` runs a web search for the calling agent. The
+provider code is shared with the control plane (`shared/search`).
+
+- **Grant:** a `search` grant, which is the derived grant on
+  `system-search` (§6.1a). Without one the answer is `403 no_grant`.
+- **Request:** `{"query": "...", "maxResults": n}`. The query is required
+  and at most 2048 bytes; `maxResults` is 0–20, and 0 means the policy's
+  `max_results`.
+- **Policy:** `provider` (default `duckduckgo`), `timeout_seconds`
+  (default 20), `max_results` (default 8, capped at 20) and
+  `rate_per_min`, per agent. Over the rate the answer is
+  `403 rate_limited`.
+- **Providers:** `duckduckgo` needs no key. `brave` and `perplexity` read
+  `SKQUAD_SEARCH_BRAVE_API_KEY` and `SKQUAD_SEARCH_PERPLEXITY_API_KEY`,
+  from the same optional Secret as the api-server
+  (`apiServer.search.secretName`). A policy that names a provider with no
+  key gets `502 search_provider_unavailable`.
+- **Answer:** `200 {"results": [{"title", "url", "snippet"}]}`. A failed
+  provider call is `502 search_provider_error`.
+- **Audit:** the call is logged with the provider, the query's length and
+  SHA-256, and the result count. The query text is never logged, and a
+  failed call logs a fixed detail, because provider errors can carry the
+  query in their URL. The hash ties a call to a query someone already
+  has; it does not hide short or common queries.
 
 ### 6.2 `rest` driver
 

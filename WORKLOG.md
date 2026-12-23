@@ -4851,3 +4851,11 @@ D
 - Commands: vitest (panel + squad pages, 290 tests), tsc --noEmit, brace count on globals.css.
 - Result: PR for review; web image only. Not checked in a browser (no local stack running).
 - Next: review and web deploy by Sherlock, then a look at the live page.
+
+
+## 2026-12-23 03:45 ACDT — S-459: ADR-0033 step 1b, web search in the tool gateway (Claude Code)
+- Objective: the gateway can run web_search for an agent holding the derived `search` grant (ADR-0033 D2). The control plane still serves web_search itself; step 2 switches it over behind a flag.
+- Files changed: tool-gateway/internal/drivers/search/ (driver, rate limiter, tests); tool-gateway/internal/httpapi/server.go (POST /v1/web/search), pipeline.go and drivers/drivers.go (drivers may return a fixed audit detail); websearch_test.go, boundarygate_test.go; tool-gateway/internal/config/config.go and cmd/gateway/main.go (provider keys); charts/skquad tool-gateway-deployment.yaml (optional Brave/Perplexity keys from the api-server's search Secret, restart checksum) and values.yaml comment; docs/tool-gateway.md §6.1b.
+- Commands: gofmt, go vet and the full tool-gateway suite in two parallel parts; gosec at -severity high (as CI) plus a full scan of the new packages; every step of the Helm CI job run locally; renders with and without per-agent browsers.
+- Result: all pass. The audit holds the provider, query length, SHA-256 and result count, never the query text; failed calls log a fixed detail because provider errors carry the query in their URL. The chart only adds optional env vars and an annotation, so it is safe ahead of the image.
+- Next: review; step 1c (the wait-poll on-behalf route).
