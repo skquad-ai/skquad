@@ -3,7 +3,7 @@
 // geometry and labels are unit-testable without a DOM.
 
 import type { AIProvider } from "./api";
-import type { AIModel } from "./aimodels";
+import type { AIModel, ProviderModelGroup } from "./aimodels";
 import { PROVIDER_KINDS } from "./providerKinds";
 import { OTHER_COLOR, SERIES_SLOTS, seriesColor } from "./usage";
 
@@ -19,6 +19,46 @@ export type ModelBinding = {
 export type AIModelWithUsage = AIModel & { used_by?: ModelBinding[] };
 
 export const AI_MODELS_USAGE_PATH = "/ai-models?include=usage";
+
+// ModelGroup is one table of the Models card: a provider, or "Unassigned".
+export type ModelGroup = { id: string; name: string; color?: string; models: AIModelWithUsage[] };
+
+// buildModelGroups lists the Models card's tables in provider order. A
+// member sees only the providers they hold a model from; an admin sees
+// every provider. Models whose provider is gone come last, as "Unassigned".
+export function buildModelGroups(
+  groups: ProviderModelGroup[],
+  orphans: AIModel[],
+  colors: Map<string, string>,
+  isAdmin: boolean,
+): ModelGroup[] {
+  const tables: ModelGroup[] = groups
+    .filter((g) => isAdmin || g.models.length > 0)
+    .map((g) => ({
+      id: g.provider.id,
+      name: g.provider.name,
+      color: colors.get(g.provider.id),
+      models: g.models as AIModelWithUsage[],
+    }));
+  if (orphans.length > 0) {
+    tables.push({ id: "unassigned", name: "Unassigned", models: orphans as AIModelWithUsage[] });
+  }
+  return tables;
+}
+
+// modelsPageEmpty is true when the AI models page shows its empty state:
+// both lists have loaded without an error and there are no models. An
+// admin also needs no providers, so a provider without models still shows.
+export function modelsPageEmpty(p: {
+  readonly models: number;
+  readonly providers: number;
+  readonly loading: boolean;
+  readonly errors: readonly (string | null | undefined)[];
+  readonly isAdmin: boolean;
+}): boolean {
+  if (p.models > 0 || p.loading || p.errors.some(Boolean)) return false;
+  return !p.isAdmin || p.providers === 0;
+}
 
 // isPositive: a real number above zero (false for 0, NaN and missing values).
 function isPositive(n: number | null | undefined): boolean {

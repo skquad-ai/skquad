@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentDetailActive, agentHref, navItemActive, squadIdFromPath } from "./menu";
+import { agentDetailActive, agentHref, navItemActive, navItemClassName, squadIdFromPath } from "./menu";
 
 describe("squadIdFromPath", () => {
   it("extracts the squad id inside a squad route", () => {
@@ -25,6 +25,18 @@ describe("agentDetailActive", () => {
     expect(agentDetailActive("/squads/s1/agents")).toBe(false);
     expect(agentDetailActive("/squads/s1")).toBe(false);
     expect(agentDetailActive("/agents")).toBe(false);
+  });
+});
+
+describe("navItemClassName", () => {
+  it("marks the active rail link", () => {
+    expect(navItemClassName(true, false)).toBe("nav-item active");
+    expect(navItemClassName(false, false)).toBe("nav-item");
+  });
+
+  it("gives phone bar links no class, active or not", () => {
+    expect(navItemClassName(true, true)).toBeUndefined();
+    expect(navItemClassName(false, true)).toBeUndefined();
   });
 });
 

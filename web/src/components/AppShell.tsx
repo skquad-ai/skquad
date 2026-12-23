@@ -21,7 +21,7 @@ import { agentIdFromPath, breadcrumbsForPath, taskIdFromPath } from "../lib/brea
 import { formatTaskRef } from "../lib/taskRef";
 import { buildInfo, versionLabel } from "../lib/buildInfo";
 import { SquadTabs } from "./SquadTabs";
-import { navItemActive, squadIdFromPath } from "../lib/menu";
+import { navItemActive, navItemClassName, squadIdFromPath } from "../lib/menu";
 import { orText } from "../lib/format";
 
 type NavItem = { href: string; label: string; Icon: ComponentType<{ size?: number }> };
@@ -134,7 +134,7 @@ function NavLink({ pathname, item, badge = 0, phone = false }: {
   return (
     <Link
       href={item.href}
-      className={phone ? undefined : `nav-item${active ? " active" : ""}`}
+      className={navItemClassName(active, phone)}
       aria-current={active ? "page" : undefined}
       aria-label={badge > 0 ? `${item.label}, ${badge} unread` : undefined}
     >
@@ -178,7 +178,11 @@ function MenuDrawer({ children, onClose }: { readonly children: ReactNode; reado
     return () => dialog.close();
   }, []);
   return (
-    <dialog
+    // The click handler closes the drawer on a backdrop click (the backdrop
+    // belongs to the <dialog>, so no wrapper can take it) and after a link is
+    // followed. Keyboard users have both: Escape fires onCancel, and Enter on
+    // a link fires the same click event.
+    <dialog // NOSONAR: modal dialog; Escape (onCancel) is the keyboard close, see above
       ref={ref}
       aria-label="Navigation menu"
       className="shell-menu-drawer"

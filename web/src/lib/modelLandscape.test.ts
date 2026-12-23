@@ -4,6 +4,7 @@ import type { AIProvider } from "./api";
 import {
   agentCount,
   buildLandscape,
+  buildModelGroups,
   decadeDomain,
   decadeTicks,
   dotRadius,
@@ -11,6 +12,7 @@ import {
   formatTokens,
   latencyLabel,
   logPosition,
+  modelsPageEmpty,
   pricePair,
   providerColors,
   providerHost,
@@ -121,6 +123,56 @@ describe("supportsLabel", () => {
     expect(supportsLabel(model("m", "p"))).toEqual(["Tools"]);
     expect(supportsLabel(model("m", "p", { supports_vision: true }))).toEqual(["Tools", "Vision"]);
     expect(supportsLabel(model("m", "p", { supports_tools: false }))).toEqual([]);
+  });
+});
+
+describe("buildModelGroups", () => {
+  const a = provider("a", "Alpha");
+  const b = provider("b", "Beta");
+  const groups = [
+    { provider: a, models: [model("m1", "a")] },
+    { provider: b, models: [] },
+  ];
+  const colors = new Map([["a", "var(--series-1)"]]);
+
+  it("lists every provider for an admin, in provider order, with its colour", () => {
+    expect(buildModelGroups(groups, [], colors, true)).toEqual([
+      { id: "a", name: "Alpha", color: "var(--series-1)", models: [model("m1", "a")] },
+      { id: "b", name: "Beta", color: undefined, models: [] },
+    ]);
+  });
+
+  it("hides providers without models from a member", () => {
+    expect(buildModelGroups(groups, [], colors, false).map((g) => g.id)).toEqual(["a"]);
+  });
+
+  it("puts models without a provider last, as Unassigned", () => {
+    const orphan = model("m9", "gone");
+    expect(buildModelGroups(groups, [orphan], colors, false)).toEqual([
+      { id: "a", name: "Alpha", color: "var(--series-1)", models: [model("m1", "a")] },
+      { id: "unassigned", name: "Unassigned", models: [orphan] },
+    ]);
+  });
+});
+
+describe("modelsPageEmpty", () => {
+  const base = { models: 0, providers: 0, loading: false, errors: ["", ""], isAdmin: true };
+
+  it("is empty when both lists loaded with no models and no providers", () => {
+    expect(modelsPageEmpty(base)).toBe(true);
+    expect(modelsPageEmpty({ ...base, isAdmin: false })).toBe(true);
+  });
+
+  it("is not empty while loading, after an error, or with models", () => {
+    expect(modelsPageEmpty({ ...base, loading: true })).toBe(false);
+    expect(modelsPageEmpty({ ...base, errors: ["", "request failed"] })).toBe(false);
+    expect(modelsPageEmpty({ ...base, errors: ["forbidden", ""] })).toBe(false);
+    expect(modelsPageEmpty({ ...base, models: 1 })).toBe(false);
+  });
+
+  it("shows an admin their providers even without models, but not a member", () => {
+    expect(modelsPageEmpty({ ...base, providers: 1 })).toBe(false);
+    expect(modelsPageEmpty({ ...base, providers: 1, isAdmin: false })).toBe(true);
   });
 });
 

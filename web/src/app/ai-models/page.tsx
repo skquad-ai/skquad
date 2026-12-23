@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { Modal, ModalForm } from "../../components/Modal";
@@ -37,6 +37,7 @@ import {
   type AIModelFormValues,
   type CascadeReport,
   type ModelUsageEntry,
+  type ProviderModelGroup,
 } from "../../lib/aimodels";
 import { kindOptionsFor } from "../../lib/providerKinds";
 import { formatMaskedApiKey } from "../../lib/providerKey";
@@ -52,12 +53,17 @@ import {
 } from "../../lib/providerTest";
 import { DeleteResourceButton } from "../../components/DeleteResourceButton";
 import { ModelLandscape } from "../../components/ModelLandscape";
-import { ModelsCard, ProviderCard, type ModelGroup } from "../../components/AIModelTables";
+import { ModelsCard, ProviderCard } from "../../components/AIModelTables";
 import {
   AI_MODELS_USAGE_PATH,
   buildLandscape,
+  buildModelGroups,
+  modelsPageEmpty,
   providerColors,
   type AIModelWithUsage,
+  type Landscape,
+  type ModelGroup,
+  type ProviderHealth,
 } from "../../lib/modelLandscape";
 import { asThinkingLevel, thinkingLevelLabel } from "../../lib/thinking";
 import { useProviderHealth } from "../../lib/useProviderHealth";
@@ -126,17 +132,7 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
   const landscape = useMemo(() => buildLandscape(providerList, modelList), [providerList, modelList]);
   const colors = useMemo(() => providerColors(providerList, modelList), [providerList, modelList]);
   const maxContext = Math.max(0, ...modelList.map((m) => m.context_window || 0));
-  const modelGroups: ModelGroup[] = [
-    ...groups.filter((g) => isAdmin || g.models.length > 0).map((g) => ({
-      id: g.provider.id,
-      name: g.provider.name,
-      color: colors.get(g.provider.id),
-      models: g.models as AIModelWithUsage[],
-    })),
-    ...(orphans.length > 0
-      ? [{ id: "unassigned", name: "Unassigned", models: orphans as AIModelWithUsage[] }]
-      : []),
-  ];
+  const modelGroups = buildModelGroups(groups, orphans, colors, isAdmin);
 
   async function deprecate(model: AIModel) {
     try {
@@ -144,7 +140,7 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
       setReport(formatCascadeReport(rep));
       models.refresh();
     } catch (err) {
-      setReport(`Deprecate failed: ${err instanceof Error ? err.message : "unknown error"}`);
+      setReport(`Deprecate failed: ${errorMessage(err, "unknown error")}`);
     }
   }
 
@@ -155,143 +151,78 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
 
   function modelActions(m: AIModel) {
     return (
-      <>
-        <button type="button" className="btn btn-sm" onClick={() => setEditingModel(m)}>
-          Edit
-        </button>
-        {m.status === "active" ? (
-          <button
-            type="button"
-            className="btn btn-sm btn-danger"
-            onClick={() => {
-              deprecate(m);
-            }}
-          >
-            Deprecate
-          </button>
-        ) : null}
-        <DeleteAIModelButton
-          model={m}
-          onDeleted={() => {
-            models.refresh();
-          }}
-        />
-      </>
+      <ModelRowActions
+        model={m}
+        onEdit={() => setEditingModel(m)}
+        onDeprecate={() => {
+          deprecate(m);
+        }}
+        onDeleted={() => {
+          models.refresh();
+        }}
+      />
     );
   }
 
   function providerActions(p: AIProvider) {
     return (
-      <>
-        {p.status === "active" ? (
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => recheck(p.id)}
-            disabled={health[p.id]?.state === "checking"}
-          >
-            Recheck
-          </button>
-        ) : null}
-        <button type="button" className="btn btn-sm" onClick={() => setEditingProvider(p)}>
-          Edit
-        </button>
-        {p.status === "active" ? (
-          <button
-            type="button"
-            className="btn btn-sm btn-danger"
-            onClick={() => {
-              deprecateProvider(p);
-            }}
-          >
-            Deprecate
-          </button>
-        ) : null}
-        <DeleteResourceButton
-          path={`/registry/ai-providers/${p.id}`}
-          name={p.name}
-          onDeleted={() => {
-            providers.refresh();
-          }}
-        />
-      </>
+      <ProviderRowActions
+        provider={p}
+        checking={health[p.id]?.state === "checking"}
+        onRecheck={() => recheck(p.id)}
+        onEdit={() => setEditingProvider(p)}
+        onDeprecate={() => {
+          deprecateProvider(p);
+        }}
+        onDeleted={() => {
+          providers.refresh();
+        }}
+      />
     );
   }
 
-  const empty = modelList.length === 0 && !loading && !providers.error && !models.error && (!isAdmin || groups.length === 0);
+  const empty = modelsPageEmpty({
+    models: modelList.length,
+    providers: providerList.length,
+    loading,
+    errors: [providers.error, models.error],
+    isAdmin,
+  });
+  // Admin-only controls: a member's page has no register buttons or row actions.
+  const admin = isAdmin
+    ? {
+        providerActions,
+        modelActions,
+        registerProvider: () => setCreatingProvider(true),
+        registerModel: () => setCreatingModel(true),
+      }
+    : undefined;
 
   return (
     <section className="ai-models">
-      {report ? (
-        <output className="notice page-notice" aria-live="polite">
-          {report}
-          <button type="button" className="btn btn-sm" onClick={() => setReport("")}>
-            Dismiss
-          </button>
-        </output>
-      ) : null}
+      <ReportNotice report={report} onDismiss={() => setReport("")} />
       {providers.error ? <div className="notice error">{providers.error}</div> : null}
       {models.error ? <div className="notice error">{models.error}</div> : null}
-      {empty && isAdmin ? (
-        <EmptyState
-          title="No AI models registered"
-          hint="Register a provider, then add its models. Grant model access on the Users page."
-          action={
-            <button type="button" className="btn" onClick={() => setCreatingProvider(true)}>
-              + Register provider
-            </button>
-          }
+      {empty ? (
+        <ModelsEmpty onRegisterProvider={admin?.registerProvider} />
+      ) : (
+        <ModelsOverview
+          landscape={landscape}
+          providers={providerList}
+          groups={groups}
+          health={health}
+          colors={colors}
+          actions={admin?.providerActions}
+          onRegister={admin?.registerProvider}
         />
-      ) : null}
-      {empty && !isAdmin ? <EmptyState title="No models granted" hint="Ask a platform admin for access to a model." /> : null}
-      {empty ? null : (
-        <div className="ai-models-top">
-          <section className="panel-card landscape-card" aria-labelledby="landscape-title">
-            <div className="panel-card-head">
-              <h2 id="landscape-title">Model landscape</h2>
-              <span className="panel-card-sub">Hover or focus a dot for details.</span>
-            </div>
-            <div className="panel-card-body">
-              <ModelLandscape landscape={landscape} />
-            </div>
-          </section>
-          <section className="provider-cards" aria-labelledby="providers-title">
-            <div className="provider-cards-head">
-              <h2 id="providers-title">Providers</h2>
-              {isAdmin ? (
-                <button type="button" className="btn btn-sm" onClick={() => setCreatingProvider(true)}>
-                  + Register provider
-                </button>
-              ) : null}
-            </div>
-            {providerList.map((p) => (
-              <ProviderCard
-                key={p.id}
-                provider={p}
-                models={(groups.find((g) => g.provider.id === p.id)?.models ?? []) as AIModelWithUsage[]}
-                health={health[p.id]}
-                color={colors.get(p.id)}
-                actions={isAdmin ? providerActions(p) : undefined}
-              />
-            ))}
-          </section>
-        </div>
       )}
-      <section className="models-section" aria-labelledby="models-title">
-        <div className="section-head">
-          <h2 id="models-title">
-            Models <span className="section-count">{modelList.length}</span>
-          </h2>
-          {isAdmin ? (
-            <button type="button" className="btn btn-primary" onClick={() => setCreatingModel(true)}>
-              + Register model
-            </button>
-          ) : null}
-        </div>
-        {modelGroups.length > 0 ? (
-          <ModelsCard groups={modelGroups} maxContext={maxContext} actions={isAdmin ? modelActions : undefined} />
-        ) : null}
-      </section>
+      <ModelsSection
+        count={modelList.length}
+        groups={modelGroups}
+        maxContext={maxContext}
+        actions={admin?.modelActions}
+        onRegister={admin?.registerModel}
+      />
       {isAdmin && (creatingModel || editingModel) && (
         <AIModelModal
           model={editingModel}
@@ -322,6 +253,179 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
           }}
         />
       )}
+    </section>
+  );
+}
+
+// ModelRowActions are an admin's buttons on a model row. Only an active
+// model can be deprecated.
+function ModelRowActions({ model, onEdit, onDeprecate, onDeleted }: {
+  readonly model: AIModel;
+  readonly onEdit: () => void;
+  readonly onDeprecate: () => void;
+  readonly onDeleted: () => void;
+}) {
+  return (
+    <>
+      <button type="button" className="btn btn-sm" onClick={onEdit}>
+        Edit
+      </button>
+      {model.status === "active" ? (
+        <button type="button" className="btn btn-sm btn-danger" onClick={onDeprecate}>
+          Deprecate
+        </button>
+      ) : null}
+      <DeleteAIModelButton model={model} onDeleted={onDeleted} />
+    </>
+  );
+}
+
+// ProviderRowActions are an admin's buttons on a provider card. Only an
+// active provider can be rechecked or deprecated.
+function ProviderRowActions({ provider, checking, onRecheck, onEdit, onDeprecate, onDeleted }: {
+  readonly provider: AIProvider;
+  readonly checking: boolean;
+  readonly onRecheck: () => void;
+  readonly onEdit: () => void;
+  readonly onDeprecate: () => void;
+  readonly onDeleted: () => void;
+}) {
+  const active = provider.status === "active";
+  return (
+    <>
+      {active ? (
+        <button type="button" className="btn btn-sm" onClick={onRecheck} disabled={checking}>
+          Recheck
+        </button>
+      ) : null}
+      <button type="button" className="btn btn-sm" onClick={onEdit}>
+        Edit
+      </button>
+      {active ? (
+        <button type="button" className="btn btn-sm btn-danger" onClick={onDeprecate}>
+          Deprecate
+        </button>
+      ) : null}
+      <DeleteResourceButton path={`/registry/ai-providers/${provider.id}`} name={provider.name} onDeleted={onDeleted} />
+    </>
+  );
+}
+
+// ReportNotice is the dismissable result of the last deprecate or save.
+function ReportNotice({ report, onDismiss }: { readonly report: string; readonly onDismiss: () => void }) {
+  if (!report) return null;
+  return (
+    <output className="notice page-notice" aria-live="polite">
+      {report}
+      <button type="button" className="btn btn-sm" onClick={onDismiss}>
+        Dismiss
+      </button>
+    </output>
+  );
+}
+
+// ModelsEmpty is the empty state: an admin is offered to register a
+// provider (onRegisterProvider is set only for admins); a member is told
+// to ask for access.
+function ModelsEmpty({ onRegisterProvider }: { readonly onRegisterProvider?: () => void }) {
+  if (!onRegisterProvider) {
+    return <EmptyState title="No models granted" hint="Ask a platform admin for access to a model." />;
+  }
+  return (
+    <EmptyState
+      title="No AI models registered"
+      hint="Register a provider, then add its models. Grant model access on the Users page."
+      action={
+        <button type="button" className="btn" onClick={onRegisterProvider}>
+          + Register provider
+        </button>
+      }
+    />
+  );
+}
+
+// ModelsOverview is the top row: the model landscape beside the provider
+// cards. actions and onRegister are set only for admins.
+function ModelsOverview({
+  landscape,
+  providers,
+  groups,
+  health,
+  colors,
+  actions,
+  onRegister,
+}: {
+  readonly landscape: Landscape;
+  readonly providers: AIProvider[];
+  readonly groups: ProviderModelGroup[];
+  readonly health: Record<string, ProviderHealth>;
+  readonly colors: Map<string, string>;
+  readonly actions?: (p: AIProvider) => ReactNode;
+  readonly onRegister?: () => void;
+}) {
+  return (
+    <div className="ai-models-top">
+      <section className="panel-card landscape-card" aria-labelledby="landscape-title">
+        <div className="panel-card-head">
+          <h2 id="landscape-title">Model landscape</h2>
+          <span className="panel-card-sub">Hover or focus a dot for details.</span>
+        </div>
+        <div className="panel-card-body">
+          <ModelLandscape landscape={landscape} />
+        </div>
+      </section>
+      <section className="provider-cards" aria-labelledby="providers-title">
+        <div className="provider-cards-head">
+          <h2 id="providers-title">Providers</h2>
+          {onRegister ? (
+            <button type="button" className="btn btn-sm" onClick={onRegister}>
+              + Register provider
+            </button>
+          ) : null}
+        </div>
+        {providers.map((p) => (
+          <ProviderCard
+            key={p.id}
+            provider={p}
+            models={(groups.find((g) => g.provider.id === p.id)?.models ?? []) as AIModelWithUsage[]}
+            health={health[p.id]}
+            color={colors.get(p.id)}
+            actions={actions?.(p)}
+          />
+        ))}
+      </section>
+    </div>
+  );
+}
+
+// ModelsSection is the Models card, one table per provider. actions and
+// onRegister are set only for admins.
+function ModelsSection({
+  count,
+  groups,
+  maxContext,
+  actions,
+  onRegister,
+}: {
+  readonly count: number;
+  readonly groups: ModelGroup[];
+  readonly maxContext: number;
+  readonly actions?: (m: AIModelWithUsage) => ReactNode;
+  readonly onRegister?: () => void;
+}) {
+  return (
+    <section className="models-section" aria-labelledby="models-title">
+      <div className="section-head">
+        <h2 id="models-title">
+          Models <span className="section-count">{count}</span>
+        </h2>
+        {onRegister ? (
+          <button type="button" className="btn btn-primary" onClick={onRegister}>
+            + Register model
+          </button>
+        ) : null}
+      </div>
+      {groups.length > 0 ? <ModelsCard groups={groups} maxContext={maxContext} actions={actions} /> : null}
     </section>
   );
 }

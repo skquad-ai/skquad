@@ -29,3 +29,10 @@ export function navItemActive(pathname: string, href: string): boolean {
   if (href === "/squads") return (path === "/squads" || path.startsWith("/squads/")) && !agentDetailActive(path);
   return path === href || path.startsWith(`${href}/`);
 }
+
+// navItemClassName is a menu link's class. The phone bar styles its links
+// through .phone-nav, so they carry no class there.
+export function navItemClassName(active: boolean, phone: boolean): string | undefined {
+  if (phone) return undefined;
+  return active ? "nav-item active" : "nav-item";
+}

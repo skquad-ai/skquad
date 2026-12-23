@@ -18,6 +18,7 @@ import {
   supportsLabel,
   usedByLabel,
   type AIModelWithUsage,
+  type ModelGroup,
   type ProviderHealth,
 } from "../lib/modelLandscape";
 import { TEST_REASON_LABELS } from "../lib/providerTest";
@@ -141,8 +142,6 @@ function ModelRows({
     </table>
   );
 }
-
-export type ModelGroup = { id: string; name: string; color?: string; models: AIModelWithUsage[] };
 
 // ModelsCard is one card with a sub-header and table per provider. All
 // tables share one column grid, so they line up.
