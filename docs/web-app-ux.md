@@ -61,6 +61,8 @@ top bar.
 
 The top bar's bell opens notifications (`/notifications`). The user menu
 holds About (`/about`, with the version and build) and Sign out.
+**Delete all** also removes read notifications hidden by **Unread only**.
+The confirmation explains this scope when the filter is active.
 
 The Squads page and the Agents directory share one filter bar:
 

@@ -312,6 +312,18 @@ describe("links and edge paths", () => {
 });
 
 describe("delete all", () => {
+  it("includes hidden read notifications in the warning when filtered to unread", async () => {
+    env.notifications = [notif("a"), notif("b", { read_at: now() })];
+    render(<NotificationsPage />);
+    await screen.findByText("Task T-b failed");
+    await chooseOption(screen.getByLabelText("Show"), "Unread only");
+    await vi.waitFor(() => expect(screen.queryByText("Task T-b failed")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "Delete all" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("including read notifications hidden by this filter");
+    expect(dialog).not.toHaveTextContent("all 1");
+  });
+
   it("confirm-gated delete-all hits the bulk route and empties the list", async () => {
     env.notifications = [notif("a"), notif("b")];
     render(<NotificationsPage />);

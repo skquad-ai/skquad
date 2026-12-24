@@ -344,7 +344,11 @@ export default function NotificationsPage() {
       {pendingDeleteAll ? (
         <ConfirmDialog
           title="Delete all notifications"
-          body={`This permanently removes all ${total} of your notifications, read and unread alike. Continue?`}
+          body={
+            unreadOnly
+              ? "This permanently removes all your notifications, including read notifications hidden by this filter. Continue?"
+              : `This permanently removes all ${total} of your notifications, read and unread alike. Continue?`
+          }
           confirmLabel="Delete all"
           onConfirm={doDeleteAll}
           onClose={() => setPendingDeleteAll(false)}
