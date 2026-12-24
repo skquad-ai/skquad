@@ -133,7 +133,7 @@ describe("ResourceModal create + edit", () => {
         description: "",
         endpoint: "",
         auth_ref: "",
-        manifest: '{"version": 1}',
+        manifest: { version: 1 },
         metered: false,
       }),
     );

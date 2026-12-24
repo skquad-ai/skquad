@@ -25,6 +25,7 @@ import { StatusChip } from "../../../../components/StatusChip";
 import { useAuth } from "../../../../lib/auth";
 import { useApi } from "../../../../lib/useApi";
 import { apiPatch, type RegistryResource } from "../../../../lib/api";
+import { manifestText, parseManifest } from "../../../../lib/resourceManifest";
 import { isBuiltinToolName, type BuiltinToolName } from "../../../../lib/builtinTools";
 import { isPlatformAdmin } from "../../../../lib/aimodels";
 
@@ -118,16 +119,6 @@ function RegistryToolRoute({ id, isAdmin }: { readonly id: string; readonly isAd
   );
 }
 
-// parseJsonField mirrors the settings-page manifest validation: blank →
-// omit, non-object JSON → throw with a readable message.
-function parseJsonField(value: string, label: string): string | undefined {
-  const trimmed = value.trim();
-  if (trimmed === "") return undefined;
-  JSON.parse(trimmed);
-  if (typeof JSON.parse(trimmed) !== "object") throw new Error(`${label} must be a JSON object or array`);
-  return trimmed;
-}
-
 // RegistryToolForm is the inline edit surface for a registered tool.
 // Mounted with its resource already loaded, so no effect-driven state
 // hydration is needed.
@@ -146,9 +137,7 @@ function RegistryToolForm({
   const [description, setDescription] = useState(resource.description ?? "");
   const [endpoint, setEndpoint] = useState(resource.endpoint ?? "");
   const [authRef, setAuthRef] = useState(resource.auth_ref ?? "");
-  const [manifest, setManifest] = useState(
-    resource.manifest ? JSON.stringify(resource.manifest, null, 2) : "",
-  );
+  const [manifest, setManifest] = useState(() => manifestText(resource.manifest));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState("");
@@ -159,7 +148,7 @@ function RegistryToolForm({
       description !== (resource.description ?? "") ||
       endpoint !== (resource.endpoint ?? "") ||
       authRef !== (resource.auth_ref ?? "") ||
-      manifest !== (resource.manifest ? JSON.stringify(resource.manifest, null, 2) : "")
+      manifest !== manifestText(resource.manifest)
     );
   }, [name, description, endpoint, authRef, manifest, resource]);
 
@@ -172,7 +161,7 @@ function RegistryToolForm({
         description: description.trim(),
         endpoint: endpoint.trim(),
         auth_ref: authRef.trim(),
-        manifest: parseJsonField(manifest, "Manifest"),
+        manifest: parseManifest(manifest),
       };
       await apiPatch(`/registry/tools/${resource.id}`, token, body);
       setSavedNote("Saved.");

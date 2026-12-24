@@ -412,6 +412,8 @@ Project workspaces.
 - Tools merges built-in and registered tools: name (a Configure link to
   `/resources/tools/{toolId}`), what it does, granted to, and
   state. The list folds to six rows behind "Show all N tools".
+  Registration and editing accept an optional JSON object or array for
+  the manifest. Saving a registered tool keeps that structure intact.
 - MCP servers have no Add (they are registered through the API). They show
   how many tools await review and link to the approval page.
 - The old per-type URLs (`/resources/{type}`) redirect to that

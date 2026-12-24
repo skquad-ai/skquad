@@ -11,6 +11,7 @@
 
 import { useState } from "react";
 import { apiPatch, apiPost, type RegistryResource } from "../lib/api";
+import { manifestText, parseManifest } from "../lib/resourceManifest";
 import { useApi } from "../lib/useApi";
 import { useAuth } from "../lib/auth";
 import { DeleteResourceButton } from "./DeleteResourceButton";
@@ -37,14 +38,6 @@ function statusChipFor(status: string): "idle" | "paused" | "error" {
   if (status === "active") return "idle";
   if (status === "deprecated") return "paused";
   return "error";
-}
-
-function parseJsonField(value: string, label: string): string | undefined {
-  const trimmed = value.trim();
-  if (trimmed === "") return undefined;
-  JSON.parse(trimmed); // throws → caller surfaces message
-  if (typeof JSON.parse(trimmed) !== "object") throw new Error(`${label} must be a JSON object or array`);
-  return trimmed;
 }
 
 export function ResourceRegistryPanel({
@@ -142,7 +135,7 @@ export function ResourceModal({
   // credential custody) and rejects a client-supplied value, so the
   // field is shown read-only and never sent.
   const authRefManaged = cpManagesAuthRef(resourceType);
-  const [manifest, setManifest] = useState(resource?.manifest ? JSON.stringify(resource.manifest, null, 2) : "");
+  const [manifest, setManifest] = useState(() => manifestText(resource?.manifest));
   // S-269: optional per-resource metering. Default OFF — a
   // non-metered resource needs no metering config and every call to
   // it costs 0. The price textbox only renders while metered is on.
@@ -169,7 +162,7 @@ export function ResourceModal({
               name: name.trim(),
               description: description.trim(),
               endpoint: endpoint.trim(),
-              manifest: parseJsonField(manifest, "Manifest"),
+              manifest: parseManifest(manifest),
               metered,
             };
             if (!authRefManaged) {
