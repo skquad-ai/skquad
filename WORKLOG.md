@@ -4734,6 +4734,13 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-20 — Explain the primary model requirement in New agent (#566)
+
+- Show model access guidance before the first field. Members can ask an admin for access. Admins can check AI models and Users in separate tabs.
+- Keep model binding and identity provisioning together. Retain the shell and authentication from main.
+- Updated AgentForm, its jsdom tests and web-app-ux §3.5.
+- Ran the AgentForm, Agents and squad overview Vitest suites (42 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked light and dark dialog states in Playwright on desktop and phone.
+
 ## 2026-12-20 — Separate navigation, settings pages and preferences
 
 - Group the menu by Work, Governance and Admin. Remember sidebar collapse, provide phone navigation with More and the theme switch, and keep squad owners' scoped audit link.

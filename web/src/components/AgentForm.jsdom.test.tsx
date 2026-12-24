@@ -3,9 +3,12 @@
 // name lock, model loading/empty hints, storage toggle + size
 // validation, submit payload shaping (idle default, storage off),
 // prompt-validation blocking, and submit error surfacing.
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const viewer = vi.hoisted(() => ({ role: "member" }));
+vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: viewer }) }));
 
 const promptState = vi.hoisted(() => ({
   result: null as null | {
@@ -38,6 +41,7 @@ const MODELS = [
 ] as unknown as AIModel[];
 
 beforeEach(() => {
+  viewer.role = "member";
   promptState.result = null;
   promptState.validating = false;
 });
@@ -91,6 +95,7 @@ describe("AgentFormModal create mode", () => {
       />,
     );
     expect(screen.getByText("loading models…")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("warns when the user has no granted models", () => {
@@ -104,8 +109,27 @@ describe("AgentFormModal create mode", () => {
         onClose={() => undefined}
       />,
     );
-    expect(screen.getByText(/no granted AI models/)).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveClass("field-error");
+    expect(screen.getByRole("alert")).toHaveTextContent("Ask a platform admin");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("shows provider and access guidance to admins without leaving the form", () => {
+    viewer.role = "platform_admin";
+    render(<AgentFormModal title="New agent" submitLabel="Create" models={[]} onSubmit={vi.fn()} onClose={vi.fn()} />);
+    const models = screen.getByRole("link", { name: "AI models" });
+    expect(models).toHaveAttribute("href", "/ai-models");
+    expect(models).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/users");
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+  });
+
+  it("rejects a direct form submit without a primary model", async () => {
+    const submit = renderCreate();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText("e.g. coder-1"), "coder");
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Create" });
+    fireEvent.submit(button.form!);
+    expect(submit).not.toHaveBeenCalled();
   });
 
   it("S-476: the template picker sits on the prompt's label row", () => {

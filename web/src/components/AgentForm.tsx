@@ -7,7 +7,8 @@ import { PromptTemplatePicker } from "./PromptTemplatePicker";
 import { usePromptValidation } from "../lib/usePromptValidation";
 import { promptUserMessage, saveBlockedByValidation, type PromptValidateResponse } from "../lib/prompt";
 import type { Agent } from "../lib/api";
-import type { AIModel } from "../lib/aimodels";
+import { isPlatformAdmin, type AIModel } from "../lib/aimodels";
+import { useAuth } from "../lib/auth";
 import { modelLabel } from "../lib/agentLlm";
 import {
   FALLBACK_AGENT_FLAVORS,
@@ -62,6 +63,26 @@ function agentFormInitials(initial?: Partial<Agent>) {
   };
 }
 
+function ModelAccessHint() {
+  const { user } = useAuth();
+  return (
+    <div className="notice warn field-hint" role="alert">
+      <strong>A primary model is required.</strong>{" "}
+      {isPlatformAdmin(user?.role) ? (
+        <>
+          Connect a provider and register a model in{" "}
+          <a href="/ai-models" target="_blank" rel="noreferrer">AI models</a>.
+          Then check your model access in{" "}
+          <a href="/users" target="_blank" rel="noreferrer">Users</a>.
+          Both links open in a new tab.
+        </>
+      ) : (
+        "Ask a platform admin to grant you access to an AI model."
+      )}
+    </div>
+  );
+}
+
 export function AgentFormModal({
   initial,
   title,
@@ -100,6 +121,7 @@ export function AgentFormModal({
   // inline and block submit before the PATCH ever fires.
   const { result: promptCheck, validating: promptValidating } = usePromptValidation("agent", systemPrompt);
   const promptError = promptErrorMessage(promptCheck);
+  const submitDisabled = formSubmitDisabled({ name, aiModelId, editing: nameLocked, storageEnabled, storageSize, promptCheck });
 
   return (
     <Modal title={title} wider onClose={onClose}>
@@ -107,13 +129,14 @@ export function AgentFormModal({
         busy={busy}
         error={error}
         submitLabel={submitLabel}
-        submitDisabled={formSubmitDisabled({ name, aiModelId, editing: Boolean(initial?.name), storageEnabled, storageSize, promptCheck })}
+        submitDisabled={submitDisabled}
         onCancel={onClose}
         onSubmit={async () => {
           if (storageEnabled && !isValidStorageSize(storageSize)) {
             setError("Enter a valid storage size, e.g. 1Gi, 2Gi or 500M.");
             return;
           }
+          if (busy || submitDisabled) return;
           setBusy(true);
           setError("");
           try {
@@ -124,6 +147,9 @@ export function AgentFormModal({
           }
         }}
       >
+        {!nameLocked && !modelsLoading && models?.length === 0 ? (
+          <div className="field"><ModelAccessHint /></div>
+        ) : null}
         <label className="field">
           <span>Name</span>
           <input
@@ -222,15 +248,8 @@ export function AgentFormModal({
               ]}
             />
             <span className="field-hint">
-              Required. The agent&apos;s access to the model is set up when it is created. You can
-              change the model or add a fallback later on the agent&apos;s Configuration tab.
+              Choose a model to create this agent. You can change it or add a fallback later in the agent&apos;s settings.
             </span>
-            {(models ?? []).length === 0 && !modelsLoading ? (
-              <span className="field-error" role="alert">
-                You have no granted AI models. Ask a platform admin to grant you one in Settings →
-                Users before creating an agent.
-              </span>
-            ) : null}
           </label>
         ) : null}
         {/* S-476: durable storage is a switch row like the agent page's
