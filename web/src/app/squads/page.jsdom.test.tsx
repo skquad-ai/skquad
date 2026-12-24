@@ -151,6 +151,19 @@ describe("SquadsPage list states", () => {
     expect(screen.getByRole("link", { name: /Alpha/ }).textContent).toContain("Owned by Ada");
   });
 
+  it("requests enough days to include the first of the month on January 31", () => {
+    const days = ["2026-01-01", "2026-01-31"];
+    env.squads = [{ id: "sq1", name: "Platform", owner_id: "u1" }];
+    env.usage = {
+      days,
+      mtd_start: days[0],
+      by_squad: [{ id: "sq1", points: [{ day: days[0], cost: 40 }, { day: days[1], cost: 2 }] }],
+    };
+    render(<SquadsPage />);
+    expect(env.apiPaths).toContain("/dashboard/usage?days=31");
+    expect(screen.getByRole("link").querySelector(".squad-card-cost")).toHaveTextContent("Jan$42.00");
+  });
+
   it("shows the empty state when there are no squads", async () => {
     const user = userEvent.setup();
     render(<SquadsPage />);

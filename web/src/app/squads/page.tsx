@@ -21,7 +21,14 @@ import { useAuth } from "../../lib/auth";
 import { useApi } from "../../lib/useApi";
 import type { Squad } from "../../lib/api";
 import type { DashboardPayload, DashboardSquad } from "../../lib/dashboard";
-import { agentInitials, costCaption, monthToDateCost, seriesById, squadSummary } from "../../lib/directory";
+import {
+  agentInitials,
+  costCaption,
+  DIRECTORY_USAGE_PATH,
+  monthToDateCost,
+  seriesById,
+  squadSummary,
+} from "../../lib/directory";
 import { formatMoneyCents } from "../../lib/format";
 import { buildSquadDirectory, ownerNameFor, type SquadStatusFilter } from "../../lib/squadDirectory";
 import { initialsFor } from "../../lib/usermenu";
@@ -41,7 +48,7 @@ export default function SquadsPage() {
   const isAdmin = user?.role === "platform_admin";
   const squads = useApi<Squad[]>(isAdmin ? "/squads?all=true" : "/squads");
   const dashboard = useApi<DashboardPayload>("/dashboard");
-  const usage = useApi<DashboardUsagePayload>("/dashboard/usage?days=30");
+  const usage = useApi<DashboardUsagePayload>(DIRECTORY_USAGE_PATH);
   const items = squads.data ?? [];
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");

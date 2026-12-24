@@ -4734,6 +4734,11 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-19 — Month-to-date cost in both directories (#1136)
+
+- Request 31 rolling days for the Agents and Squads cards. This includes day one of every UTC month and retains activity from the preceding month.
+- Updated `web/src/lib/directory.ts`, the Agents and Squads pages and their tests, and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/directory.test.ts src/app/agents/page.jsdom.test.tsx src/app/squads/page.jsdom.test.tsx` passed all 45 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. Two existing warnings remain in the Agents tests and Squads page. `git diff --check` passed.
 ## 2026-12-20 — Separate navigation, settings pages and preferences
 
 - Group the menu by Work, Governance and Admin. Remember sidebar collapse, provide phone navigation with More and the theme switch, and keep squad owners' scoped audit link.
