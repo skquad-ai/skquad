@@ -483,6 +483,22 @@ describe("AIModelModal register flow", () => {
     expect(await screen.findByText(/type the model name manually/)).toBeInTheDocument();
   });
 
+  it("resets a cleared display name and long-context threshold when editing a model", async () => {
+    const user = userEvent.setup();
+    render(<AIModelsPage />);
+    const row = screen.getByRole("row", { name: /GPT-6 Sol/ });
+    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog", { name: /Edit.*GPT-6 Sol/ });
+    await user.clear(within(dialog).getByPlaceholderText("GPT-6 Sol"));
+    await user.clear(within(dialog).getByPlaceholderText("272000"));
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(env.apiPatch).toHaveBeenCalledWith(
+      "/ai-models/m1",
+      "tok",
+      expect.objectContaining({ display_name: model.model_name, long_context_threshold_tokens: 0 }),
+    );
+  });
+
   it("test model + register success, and duplicate error path", async () => {
     const user = userEvent.setup();
     env.apiPost

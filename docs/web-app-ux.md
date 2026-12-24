@@ -329,7 +329,8 @@ page, and `/settings/resources…` redirects to the same location under
     "Unassigned"): model, context window bar, "Price per 1M · in / out",
     supports ("Tools · Vision" or "Text only"), and "Used by" (agent names,
     fallback bindings marked). The data comes from
-    `GET /ai-models?include=usage`.
+    `GET /ai-models?include=usage`. In the editor, clearing **Display name**
+    restores the model name. Clearing **Long-context threshold** resets it to zero.
 - **Resources** (`/resources`) holds the resource registry (§3.9).
 - **Users** — every user appears after their first
   OIDC sign-in. Per user: **Make admin / Demote** (explicit confirm
