@@ -242,6 +242,29 @@ class WaitAddRoundTripTests(WaitToolTestBase):
         self.assertFalse([c for c in calls if c.get_method() == "POST"])
 
 
+class WaitURLProblemTests(unittest.TestCase):
+    """_wait_url_problem, split out of WaitTool._add for Sonar S3776."""
+
+    def test_plain_wait_needs_an_https_url(self):
+        self.assertEqual(bt._wait_url_problem("https://ci.example/run/1", ""), "")
+        for url in ("http://ci.example/run/1", "/runs/1", "", "ci.example/run/1"):
+            with self.subTest(url=url):
+                self.assertEqual(
+                    bt._wait_url_problem(url, ""),
+                    "wait_for add: url must be an absolute https:// URL",
+                )
+
+    def test_resource_wait_needs_a_path(self):
+        self.assertEqual(bt._wait_url_problem("/runs/1", "res-1"), "")
+        self.assertEqual(bt._wait_url_problem("/", "res-1"), "")
+        for url in ("https://ci.example/run/1", "//evil.example/x", "runs/1", ""):
+            with self.subTest(url=url):
+                self.assertEqual(
+                    bt._wait_url_problem(url, "res-1"),
+                    "wait_for add: with resource_id, url must be a path starting with /",
+                )
+
+
 class WaitListCancelTests(WaitToolTestBase):
     def test_list_renders_states(self):
         waits = [wait("w1"), wait("w2", enabled=False, last_check_status="matched")]

@@ -4974,3 +4974,12 @@ D
 - Commands: `go vet ./...`; `go test` httpapi / storage (-p 1, local Postgres) / rest; gosec high; Helm job; runtime pytest (1014 passed); `scripts/check_internal_names.sh`.
 - Result: see the PR checks.
 - Next: Sherlock review; deploy apiServer and agentRuntime together (the runtime must not offer `bearer` to a control plane that refuses it); drop the `bearer` column in the next release; then step 4.
+
+## 2026-12-24 22:36 ACDT — S-514 Sonar: wait_for `_add` cognitive complexity (from #1210)
+- Objective: main a5f9ac01 fails the gate with 1 issue from #1210 (S-459): python:S3776, `WaitTool._add` in agent-runtime/skquad_runtime/builtin_tools.py scores 16. Behaviour unchanged.
+- Files changed:
+  - builtin_tools.py: the url check (a resource wait needs a single-slash path, a plain wait an https:// URL) moves into the module-level `_wait_url_problem(url, resource_id)`, next to the other `_validate_wait_*` helpers. Same messages, same order. `_add` drops to about 12.
+  - tests/test_wait_tool_s330.py: `WaitURLProblemTests` covers both kinds of wait, including `//host`, relative paths, http:// and the empty url. The existing round-trip tests still cover the refusals through `invoke`.
+- Commands: agent-runtime `python3 -m unittest discover -s tests`. Only agent-runtime changed.
+- Result: 1,016 tests run. The only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally). test_wait_tool_s330 passes 18 tests.
+- Next: PR, CI, review by Sherlock.
