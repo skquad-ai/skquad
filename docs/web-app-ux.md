@@ -187,9 +187,11 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
   the cron expression and time zone beside it, an Active / Paused / Done /
   Missed / Stopped chip, next and last run, and who set it up. Edit, an
   Enabled switch (pause/resume) and Delete sit on each card. "New routine" opens one dialog for create and
-  edit: name, instructions, and when it runs (Repeat every N minutes, hours
-  or days; On a schedule, a cron expression with presets and a time zone;
-  or Once, at a local date and time), with a "Runs:" preview. An edit sends
+  edit. Enter a name and instructions, then choose Repeat, On a schedule
+  or Once. Repeat accepts seconds, minutes, hours or days, with a minimum
+  interval of 60 seconds. On a schedule offers cron presets and a time
+  zone. Once uses a local date and time. The dialog previews the next
+  schedule in words. An edit sends
   only the changed fields and never pauses or resumes. Refusals are worded
   per error code (routines switched off, too many active routines, schedule
   not accepted).
