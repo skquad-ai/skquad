@@ -12,6 +12,7 @@ const env = vi.hoisted(() => ({
   squads: [] as unknown[] | null,
   dashboard: null as unknown,
   usage: null as unknown,
+  dashboardLoading: false,
   error: "",
   apiPost: vi.fn(),
   apiPaths: [] as string[],
@@ -49,7 +50,7 @@ vi.mock("../../lib/useApi", () => ({
     if (path === "/squads" || path === "/squads?all=true") data = env.squads;
     if (path === "/dashboard") data = env.dashboard;
     if (path.startsWith("/dashboard/usage")) data = env.usage;
-    return { data, loading: false, error: env.error, refresh: env.refresh };
+    return { data, loading: path === "/dashboard" && env.dashboardLoading, error: env.error, refresh: env.refresh };
   },
 }));
 
@@ -60,6 +61,7 @@ beforeEach(() => {
   env.user = { id: "u1", name: "Ross" };
   env.squads = [];
   env.dashboard = null;
+  env.dashboardLoading = false;
   env.usage = null;
   env.error = "";
   env.apiPost = vi.fn().mockResolvedValue({ id: "sq9" });
@@ -123,7 +125,7 @@ describe("SquadsPage list states", () => {
     // The namespace is no longer shown.
     expect(alpha.textContent).not.toContain("squad-alpha");
     const beta = cards[1];
-    expect(beta.textContent).toContain("No mission set");
+    expect(beta.textContent).toContain("Shared with you");
     expect(beta.textContent).toContain("Owned by Ada");
     expect(beta.querySelector(".squad-card-count")).toHaveTextContent("0 agents");
     expect(beta.querySelector(".squad-card-dots")).toBeNull();
@@ -139,7 +141,25 @@ describe("SquadsPage list states", () => {
     env.squads = [{ id: "sq1", name: "Alpha", owner_id: "u1" }];
     render(<SquadsPage />);
     const card = screen.getByRole("link", { name: /Alpha/ });
+    expect(card).toHaveTextContent("No mission set");
     expect(card.querySelector(".squad-card-owner-avatar")?.textContent).toBe(initials);
+  });
+
+  it("includes a squad from the dashboard when the viewer owns no squads", () => {
+    env.dashboardLoading = true;
+    const { rerender } = render(<SquadsPage />);
+    expect(screen.queryByText("No squads yet")).not.toBeInTheDocument();
+    env.dashboardLoading = false;
+    env.dashboard = {
+      squads: [{ id: "sq2", name: "Platform", owner_id: "u2", owner_name: "Ada", task_counts: { blocked: 1 } }],
+    };
+    rerender(<SquadsPage />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Squads 1");
+    const card = screen.getByRole("link", { name: /Platform/ });
+    expect(card).toHaveAttribute("href", "/squads/sq2");
+    expect(card).toHaveTextContent("Owned by Ada");
+    expect(card).toHaveTextContent("Shared with you");
+    expect(screen.queryByText("No squads yet")).not.toBeInTheDocument();
   });
 
   it("admin path fetches /squads?all=true", () => {
@@ -163,6 +183,7 @@ describe("SquadsPage list states", () => {
     env.error = "boom";
     render(<SquadsPage />);
     expect(screen.getByText("boom")).toBeInTheDocument();
+    expect(screen.queryByText("No squads yet")).not.toBeInTheDocument();
   });
 });
 

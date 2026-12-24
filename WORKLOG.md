@@ -4753,6 +4753,12 @@ D
 - Focused `go test -p 2` storage and HTTP tests and `go vet -p 2 ./...` passed. The standard Postgres fixture skipped without a test URL. The four storage cases also passed against an isolated PostgreSQL 17 messages table. All 22 failures in a Windows `go test -p 2 ./...` run reproduced on the unchanged control plane.
 - In `web`, `npm test -- --maxWorkers=1 src/lib/diagnostics.test.ts src/components/DiagnosticsPanel.jsdom.test.tsx src/lib/inbox.test.ts` passed all 27 tests. ESLint passed using the TypeScript 6 API because typescript-eslint rejects 7.0.
 
+## 2026-12-19 — Readable squads in the Squads directory (#1138)
+
+- Include the squads from the dashboard’s read grants alongside owned squads, keyed by ID. Wait for both responses before showing the empty state.
+- Updated the Squads page and its tests in `web/src/app/squads` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/app/squads/page.jsdom.test.tsx src/app/dashboard/page.jsdom.test.tsx src/lib/directory.test.ts` passed all 63 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. `git diff --check` passed.
+
 ## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
 - Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
 - `.leader-badge` in globals.css now uses `background: var(--ink)` and `color: var(--bg)`. Each theme defines both tokens, so the badge follows light and dark mode without extra rules.
