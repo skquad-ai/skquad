@@ -259,6 +259,8 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
 
 Cost management shows money to 2 decimals. The daily cost chart
 lists every squad, agent, model or provider beside it, idle ones included.
+Agents with the same name in different squads have separate entries.
+
 For platform admins, Resource usage is a heatmap of calls per agent (rows)
 and resource (columns), both with full names and resource types spelled
 out. A ranked table follows: calls, agents, billing and cost. Both follow the page's date range (`/metering/resources?since=&until=`). The Budget

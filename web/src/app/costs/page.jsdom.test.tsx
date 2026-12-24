@@ -137,6 +137,29 @@ describe("Cost management", () => {
     expect(screen.getByRole("group", { name: "Group by" })).toBeInTheDocument();
   });
 
+  it("removes both same-named agents from the rows and the bars when regrouping by squad", async () => {
+    const user = userEvent.setup();
+    const squads = [
+      { id: "s1", name: "Owned", points: [point(days[0], 20)] },
+      { id: "s2", name: "Shared", points: [point(days[0], 100)] },
+    ];
+    env.summary = {
+      ...summary,
+      by_squad: squads,
+      by_agent: squads.map((s, i) => ({ id: `a${i}`, name: "Engineer", squad_id: s.id, points: s.points })),
+    };
+    const { container } = render(<CostsPage />);
+    const group = within(await screen.findByRole("group", { name: "Group by" }));
+    const rows = () => screen.getAllByRole("listitem").map((li) => li.textContent);
+    const bars = () => Array.from(container.querySelectorAll(".chart-svg rect title"), (title) => title.textContent);
+    await user.click(group.getByRole("button", { name: "Agents" }));
+    expect(rows()).toEqual(["Engineer83%$100.00", "Engineer17%$20.00"]);
+    expect(bars()).toHaveLength(2);
+    await user.click(group.getByRole("button", { name: "Squads" }));
+    expect(rows()).toEqual(["Shared83%$100.00", "Owned17%$20.00"]);
+    expect(bars()).toEqual(["2026-12-12 · Owned: $20.00", "2026-12-12 · Shared: $100.00"]);
+  });
+
   it("shows resource usage by agent, and a ranked table", async () => {
     render(<CostsPage />);
     await screen.findByRole("heading", { name: "Resource usage" });
