@@ -49,6 +49,7 @@ import {
   apiPost,
   type Agent,
   type AgentPermission,
+  type ApiState,
   type AuditEntry,
   type BoardPayload,
   type Message,
@@ -1166,9 +1167,8 @@ export default function AgentProfilePage() {
           agent={agent}
           token={token}
           squadId={squadId}
-          boundModelLabel={modelInfo.label}
-          thinkingLevels={modelInfo.thinkingLevels}
-          defaultThinkingLevel={modelInfo.defaultThinkingLevel}
+          boundModelInfo={modelInfo}
+          myModels={myModels}
           flavors={parseAgentFlavors(flavorOptions.data)}
           grants={resourceGrants}
           activityEntries={agentActivity}
@@ -1281,11 +1281,7 @@ type AgentConfigValues = {
 type UpdateConfig = (patch: Partial<AgentConfigValues>) => void;
 
 // agentConfigInitials derives the form values from the saved agent.
-function agentConfigInitials(
-  agent: Agent,
-  allowedThinking?: readonly string[],
-  modelDefaultThinking?: string | null,
-): AgentConfigValues {
+function agentConfigInitials(agent: Agent): AgentConfigValues {
   return {
     role: agent.role ?? "",
     // S-183: empty = follow the platform idle scale-to-zero setting (0).
@@ -1307,10 +1303,8 @@ function agentConfigInitials(
     // S-294: flavor picker. Name only; saving a change re-resolves the CR
     // image and the operator rolls the pod (the save note says so).
     flavor: agentFlavorOf(agent),
-    // S-416: the default thinking level (the composer changes it too).
-    // S-438/0082: resolved against the bound model's accepted levels,
-    // falling back to the model's registered default when unset.
-    thinking: resolveThinkingLevel(agent.thinking_level, allowedThinking, modelDefaultThinking),
+    // Keep an unset override distinct from a model's displayed default.
+    thinking: agent.thinking_level ?? "",
   };
 }
 
@@ -1613,9 +1607,8 @@ function AgentConfigPane({
   agent,
   token,
   squadId,
-  boundModelLabel,
-  thinkingLevels,
-  defaultThinkingLevel,
+  boundModelInfo,
+  myModels,
   flavors,
   grants,
   activityEntries,
@@ -1634,11 +1627,8 @@ function AgentConfigPane({
   readonly agent: Agent;
   readonly token: string;
   readonly squadId: string;
-  readonly boundModelLabel: string;
-  // S-438: the bound model's accepted thinking levels ([] = none).
-  readonly thinkingLevels: string[];
-  // 0082: the model's registered default level (pre-selection).
-  readonly defaultThinkingLevel: string | null;
+  readonly boundModelInfo: ReturnType<typeof agentModelInfo>;
+  readonly myModels: ApiState<AIModel[]>;
   readonly flavors: AgentFlavor[];
   readonly grants: AgentPermission[];
   readonly activityEntries: AuditEntry[];
@@ -1660,7 +1650,7 @@ function AgentConfigPane({
   // not change).
   readonly ownsSquad?: boolean;
 }) {
-  const fromAgent = agentConfigInitials(agent, thinkingLevels, defaultThinkingLevel);
+  const fromAgent = agentConfigInitials(agent);
   // S-439: after a save the form keeps the values it saved, and they are
   // the baseline until the page's agent list re-reads this agent. The pane
   // used to remount on save and start again from the not-yet-refreshed
@@ -1705,6 +1695,17 @@ function AgentConfigPane({
     (!!agent.browser && agent.browser.state !== "none");
 
   const [values, setValues] = useState<AgentConfigValues>(saved);
+  // The bound model can be visible to an admin even when it isn't in /models/me.
+  const primaryModel =
+    values.primary === agent.ai_model_id
+      ? boundModelInfo
+      : agentModelInfo(myModels.data, { ai_model_id: values.primary });
+  const { thinkingLevels, defaultThinkingLevel } = primaryModel;
+  // An empty override follows the new model's default. Leave an untouched
+  // binding alone if its capabilities are unavailable during a refresh.
+  const bindingEdited = values.primary !== saved.primary || values.thinking !== saved.thinking;
+  const valuesToSave =
+    bindingEdited && values.thinking && !thinkingLevels.includes(values.thinking) ? { ...values, thinking: "" } : values;
   const [promptBlocked, setPromptBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -1724,7 +1725,7 @@ function AgentConfigPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caughtUp, justSaved]);
 
-  const changes = agentConfigChanges(saved, values);
+  const changes = agentConfigChanges(saved, valuesToSave);
   const storageInvalid = values.storageEnabled && !isValidStorageSize(values.storageSize);
   const turnBudgetInvalid =
     values.turnBudget.trim() !== "" && (Number(values.turnBudget) < 1 || Number(values.turnBudget) > 512);
@@ -1736,8 +1737,9 @@ function AgentConfigPane({
     setError("");
     setSavedNote("");
     try {
-      const updated = await apiPatch<Agent | null>(`/agents/${agent.id}`, token, agentConfigPatch(saved, values));
-      setJustSaved({ values, updatedAt: updated?.updated_at ?? "" });
+      const updated = await apiPatch<Agent | null>(`/agents/${agent.id}`, token, agentConfigPatch(saved, valuesToSave));
+      setValues((current) => (current === values ? valuesToSave : current));
+      setJustSaved({ values: valuesToSave, updatedAt: updated?.updated_at ?? "" });
       const rebuildNote = flavorRebuildNote(agent.flavor ?? "", values.flavor);
       setSavedNote(rebuildNote ? `Changes saved. ${rebuildNote}` : "Changes saved.");
       onSaved();
@@ -1785,15 +1787,22 @@ function AgentConfigPane({
           <SettingsSection id="agent-model" title="Model" hint="The model the agent uses, and its default thinking level.">
             <div className="settings-card">
               <LlmBindingFields
+                myModels={myModels}
                 primary={values.primary}
-                currentLabel={boundModelLabel}
+                currentLabel={boundModelInfo.label}
                 fallback={values.fallback}
                 onPrimaryChange={(id) => {
                   // A model cannot be its own fallback: clear it if it collides.
                   update(id === values.fallback ? { primary: id, fallback: "" } : { primary: id });
                 }}
                 onFallbackChange={(id) => update({ fallback: id })}
-                aside={<DefaultThinkingField level={values.thinking} levels={thinkingLevels} onChange={(l) => update({ thinking: l })} />}
+                aside={
+                  <DefaultThinkingField
+                    level={resolveThinkingLevel(valuesToSave.thinking, thinkingLevels, defaultThinkingLevel)}
+                    levels={thinkingLevels}
+                    onChange={(l) => update({ thinking: l })}
+                  />
+                }
               />
             </div>
           </SettingsSection>
@@ -2906,6 +2915,7 @@ function ChatThread({
 // the values and the single Save; this renders selects + soft warnings
 // only (the old "Save binding" button folded into "Save configuration").
 function LlmBindingFields({
+  myModels,
   primary,
   currentLabel,
   fallback,
@@ -2913,6 +2923,7 @@ function LlmBindingFields({
   onFallbackChange,
   aside,
 }: {
+  readonly myModels: ApiState<AIModel[]>;
   readonly primary: string;
   /** Display name of the agent's bound model, used when it is not in /models/me. */
   readonly currentLabel: string;
@@ -2922,15 +2933,14 @@ function LlmBindingFields({
   /** S-416: the field beside the primary model (the default thinking level). */
   readonly aside?: ReactNode;
 }) {
-  const myModels = useApi<AIModel[]>("/models/me", 60000);
-
   const models = myModels.data ?? [];
   const primaryOpts = withCurrentOption(selectableModels(models), models, primary);
   const fallbackOpts = fallbackChoices(models, primary);
   const primaryModel = findModelById(models, primary);
   const fallbackModel = findModelById(models, fallback);
   const warnings = bindingWarnings(primaryModel, fallbackModel);
-  const noModels = !myModels.loading && models.length === 0;
+  const loaded = !myModels.loading && !myModels.error;
+  const noModels = loaded && models.length === 0;
 
   return (
     <>
@@ -2961,7 +2971,7 @@ function LlmBindingFields({
             ]}
           />
           <span className="field-hint">
-            {primaryOpts.staleCurrent
+            {loaded && primaryOpts.staleCurrent
               ? "This model is not granted to you or is inactive. Keep it, or pick another model to rebind."
               : "Saving a change re-provisions the agent’s gateway key."}
           </span>
@@ -2980,7 +2990,7 @@ function LlmBindingFields({
             options={[{ value: "", label: "— none —" }, ...fallbackOpts.map((m) => ({ value: m.id, label: modelLabel(m) }))]}
           />
           <span className="field-hint">
-            {primary && fallbackOpts.length === 0 && !myModels.loading
+            {loaded && primary && fallbackOpts.length === 0
               ? "No other granted model available for fallback."
               : "Used when the primary model is unavailable."}
           </span>

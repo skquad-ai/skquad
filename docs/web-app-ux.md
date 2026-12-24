@@ -206,6 +206,9 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
   one save bar, which pins to the bottom of the view only while there are
   unsaved changes; tools, grants and identity act immediately. The message
   queue and recent activity are collapsibles under Messages and activity.
+  **Default thinking** offers the levels of the selected primary model
+  before saving. It disappears when the model has no levels. Saving a
+  model change clears any override that the selected model cannot use.
   **Command access** (the squad owner changes it, under Built-in tools) sets how the exec tool runs commands: a Low / Medium / High
   switch with one line on what the chosen tier does, and the allowed
   commands, one per line (`go test *` allows further arguments). Tiers

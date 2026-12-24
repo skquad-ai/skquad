@@ -4753,6 +4753,13 @@ D
 - Focused `go test -p 2` storage and HTTP tests and `go vet -p 2 ./...` passed. The standard Postgres fixture skipped without a test URL. The four storage cases also passed against an isolated PostgreSQL 17 messages table. All 22 failures in a Windows `go test -p 2 ./...` run reproduced on the unchanged control plane.
 - In `web`, `npm test -- --maxWorkers=1 src/lib/diagnostics.test.ts src/components/DiagnosticsPanel.jsdom.test.tsx src/lib/inbox.test.ts` passed all 27 tests. ESLint passed using the TypeScript 6 API because typescript-eslint rejects 7.0.
 
+## 2026-12-19 — Update thinking levels when the draft model changes (#1140)
+
+- Agent settings now show the draft primary model’s thinking levels and default. Saving clears an incompatible override and leaves inherited defaults unset.
+- Updated the agent profile page, its jsdom suite and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/app/squads/[id]/agents/[agentId]/page.jsdom.test.tsx src/lib/thinking.test.ts src/lib/agentView.test.ts` passed all 207 tests. `git diff --check` passed.
+- ESLint using a separate TypeScript 6 API found the same two React hook errors and one unused helper warning as the base revision. The parser rejects TypeScript 7.
+
 ## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
 - Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
 - `.leader-badge` in globals.css now uses `background: var(--ink)` and `color: var(--bg)`. Each theme defines both tokens, so the badge follows light and dark mode without extra rules.

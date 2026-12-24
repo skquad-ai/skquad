@@ -712,6 +712,42 @@ describe("S-398 settings layout", () => {
     expect(env.patches[0].body).toMatchObject({ thinking_level: "high" });
   });
 
+  it("hides thinking and clears an incompatible override when switching to a model without levels", async () => {
+    env.agents = [agent({ thinking_level: "low" })];
+    env.models = [model("m1", "Model One"), { ...model("m2", "Model Two"), thinking_levels: [] }];
+    render(<AgentProfilePage />);
+    await openConfigTab();
+    const thinking = within(screen.getByRole("group", { name: "Default thinking" }));
+    await userEvent.click(thinking.getByRole("radio", { name: "High" }));
+    await chooseOption(screen.getByLabelText("Primary model (required)"), "m2");
+    expect(screen.queryByRole("group", { name: "Default thinking" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(env.patches).toHaveLength(1));
+    expect(env.patches[0].body).toMatchObject({ ai_model_id: "m2", thinking_level: "" });
+    expect(screen.queryByRole("group", { name: "Default thinking" })).toBeNull();
+  });
+
+  it("offers the draft model's levels and default, and saves a supported selection", async () => {
+    env.models = [
+      model("m1", "Model One"),
+      { ...model("m2", "Model Two"), thinking_levels: ["medium", "high", "max"], default_thinking_level: "max" },
+    ];
+    render(<AgentProfilePage />);
+    await openConfigTab();
+    const primary = screen.getByLabelText("Primary model (required)");
+    await chooseOption(primary, "m2");
+    const thinking = within(screen.getByRole("group", { name: "Default thinking" }));
+    expect(thinking.queryByRole("radio", { name: "Low" })).toBeNull();
+    expect(thinking.getByRole("radio", { name: "Max" })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(thinking.getByRole("radio", { name: "Medium" })).toBeChecked();
+    await chooseOption(primary, "m2");
+    await userEvent.click(thinking.getByRole("radio", { name: "High" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(env.patches).toHaveLength(1));
+    expect(env.patches[0].body).toMatchObject({ ai_model_id: "m2", thinking_level: "high" });
+  });
+
   it("S-416: the closed rows say what is inside", async () => {
     render(<AgentProfilePage />);
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -2106,10 +2142,12 @@ describe("branch coverage extras", () => {
   });
 
   it("models fetch error surfaces in the LLM binding fields", async () => {
+    env.modelsNull = true;
     env.modelsError = "models down";
     render(<AgentProfilePage />);
     await openConfigTab();
     expect(screen.getByText("models down")).toBeInTheDocument();
+    expect(screen.queryByText(/no granted AI Models/)).toBeNull();
   });
 
   it("single granted model shows the no-fallback hint", async () => {
