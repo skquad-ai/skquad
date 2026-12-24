@@ -220,6 +220,8 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
   Command access, Resources and Effective tools read-only ("Read-only:
   only the squad owner can change this."): no switches, Save, Grant
   access, Edit or Revoke.
+- **Workspace** shows the folder selected in the path bar. While a new
+  folder loads, the previous folder's files and actions are hidden.
 - **Memory:** a summary by source (tasks, chats, imported), search, a
   source filter, Add memories (squad owner only), and one card per memory.
   There are no review states in the UI. Delete (owner or platform admin)

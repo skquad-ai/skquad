@@ -10,7 +10,7 @@
 // operations hit the control-plane's workspace endpoints (see
 // control-plane workspace_files.go).
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Modal } from "./Modal";
 import { EmptyState } from "./EmptyState";
@@ -97,28 +97,33 @@ export function WorkspaceExplorer({
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [waking, setWaking] = useState(false);
-  // S-473: true until the first listing (or error) arrives, so the frame
-  // shows a loader instead of a misleading "Empty folder".
+  // Hide the previous folder while the next listing loads.
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(
-    async (dir: string) => {
-      // No synchronous setState before the first await: the cwd effect
-      // calls this, and react-hooks/set-state-in-effect forbids that.
+  // An upload or paste can finish after navigation. Refresh whichever
+  // folder is current then, and only let its newest request update the UI.
+  const refresh = useRef<(() => Promise<void>) | null>(null);
+  useEffect(() => {
+    if (ownerOnly) return;
+    let latest = 0;
+    async function load() {
+      const request = ++latest;
       // WS-LEASE: an asleep agent answers 202 waking; poll-retry while
       // the operator scales its pod up (~3s ticks, ~90s ceiling).
-      for (let attempt = 0; ; attempt++) {
+      for (let attempt = 0; request === latest; attempt++) {
         try {
-          const listing = await listWorkspace(agentId, token, dir);
+          const listing = await listWorkspace(agentId, token, cwd);
+          if (request !== latest) return;
           setEntries(sortWorkspaceEntries(listing.entries ?? []));
           setError("");
           setWaking(false);
           setLoading(false);
           return;
         } catch (err) {
+          if (request !== latest) return;
           if (err instanceof AgentWakingError) {
             if (attempt >= 30) {
               setWaking(false);
@@ -138,18 +143,22 @@ export function WorkspaceExplorer({
           return;
         }
       }
-    },
-    [agentId, token],
-  );
-
-  useEffect(() => {
-    if (ownerOnly) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- async listing refresh on navigation (same pattern as AdminBudgetPanel)
-    fire(load(cwd));
-  }, [cwd, load, ownerOnly]);
+    }
+    refresh.current = load;
+    fire(load());
+    return () => {
+      latest++;
+      refresh.current = null;
+    };
+  }, [cwd, agentId, token, ownerOnly]);
 
   const go = (dir: string) => {
     setNote("");
+    if (dir === cwd) return;
+    setEntries([]);
+    setLoading(true);
+    setError("");
+    setWaking(false);
     setCwd(dir);
   };
 
@@ -188,7 +197,7 @@ export function WorkspaceExplorer({
         await uploadWorkspaceFile(agentId, token, joinWorkspacePath(cwd, file.name), file);
       }
       noteOk(`Uploaded ${files.length} file${files.length === 1 ? "" : "s"}.`);
-      await load(cwd);
+      await refresh.current?.();
     } catch (err) {
       setError(errMsg(err, "Upload failed."));
     } finally {
@@ -220,7 +229,7 @@ export function WorkspaceExplorer({
         noteOk(`Moved/renamed ${m.original}.`);
       }
       setModal(null);
-      await load(cwd);
+      await refresh.current?.();
     } catch (err) {
       setError(errMsg(err, "Operation failed."));
     } finally {
@@ -238,7 +247,7 @@ export function WorkspaceExplorer({
       await copyWorkspace(agentId, token, clipboard.path, joinWorkspacePath(cwd, clipboard.name));
       noteOk(`Pasted ${clipboard.name}.`);
       setClipboard(null);
-      await load(cwd);
+      await refresh.current?.();
     } catch (err) {
       setError(errMsg(err, "Paste failed."));
     } finally {
@@ -252,7 +261,7 @@ export function WorkspaceExplorer({
     try {
       await deleteWorkspace(agentId, token, joinWorkspacePath(cwd, entry.name));
       noteOk(`Deleted ${entry.name}.`);
-      await load(cwd);
+      await refresh.current?.();
     } catch (err) {
       setError(errMsg(err, `Could not delete ${entry.name}.`));
     } finally {
@@ -282,7 +291,14 @@ export function WorkspaceExplorer({
               Paste
             </button>
           ) : null}
-          <button type="button" className="btn btn-ghost ws-icon-btn" disabled={busy} onClick={() => fire(load(cwd))} aria-label="Refresh" title="Refresh">
+          <button
+            type="button"
+            className="btn btn-ghost ws-icon-btn"
+            disabled={busy}
+            onClick={() => refresh.current?.()}
+            aria-label="Refresh"
+            title="Refresh"
+          >
             <IconRefresh />
           </button>
           <button type="button" className="btn" disabled={busy} onClick={() => setModal({ kind: "newFolder" })}>
