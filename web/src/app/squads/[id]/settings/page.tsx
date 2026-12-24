@@ -16,7 +16,17 @@ import { SquadBrowsersSection } from "../../../../components/SquadBrowsersSectio
 import { SettingsNav, SettingsSaveBar, SettingsSection, UnitInput, type SettingsNavSection } from "../../../../components/SettingsLayout";
 import { useApi } from "../../../../lib/useApi";
 import { useAuth } from "../../../../lib/auth";
-import { apiDelete, apiGet, apiPut, type Agent, type ApiState, type BoardPolicyResponse, type LeaderGrant, type Squad } from "../../../../lib/api";
+import {
+  apiDelete,
+  apiGet,
+  apiPut,
+  type Agent,
+  type ApiState,
+  type BoardPolicy,
+  type BoardPolicyResponse,
+  type LeaderGrant,
+  type Squad,
+} from "../../../../lib/api";
 
 // S-304: Danger zone — the squad's destructive delete, at the bottom of
 // Settings (moved from the Overview tab). S-416: drawn like the agent
@@ -211,9 +221,6 @@ function BoardPolicyPanel({
   );
 }
 
-// Normalise a grants map: drop all-false/empty entries (equivalent to
-// no grant per ADR-0016 D5) and coerce booleans, so dirty-comparison
-// and PUT payloads are canonical regardless of server-side shape.
 function squadSettingsSections(canManage: boolean, isOwner: boolean): SettingsNavSection[] {
   return [
     ...(canManage
@@ -234,7 +241,8 @@ function squadSettingsSections(canManage: boolean, isOwner: boolean): SettingsNa
   ];
 }
 
-function normalizeGrants(grants: Record<string, LeaderGrant> | null | undefined): Record<string, LeaderGrant> {
+// An absent grant and an all-false grant are equivalent (ADR-0016 D5).
+function normalizeGrants(grants: BoardPolicy["leader_grants"]): Record<string, LeaderGrant> {
   const out: Record<string, LeaderGrant> = {};
   for (const [agentId, grant] of Object.entries(grants ?? {})) {
     const canPrioritize = !!grant?.can_prioritize;
@@ -244,20 +252,34 @@ function normalizeGrants(grants: Record<string, LeaderGrant> | null | undefined)
   return out;
 }
 
-// Read-modify-write merge for the whole-document PUT: unknown agent ids
-// keep the freshly-fetched values (never clobbered by a stale local
-// copy); known squad agents take this form's edited grants.
-function mergeGrants(
-  freshRaw: Record<string, LeaderGrant> | null | undefined,
-  localGrants: Record<string, LeaderGrant>,
-  knownAgentIds: Set<string>,
-): Record<string, LeaderGrant> {
-  const out = normalizeGrants(freshRaw);
-  for (const agentId of Object.keys(out)) {
-    if (knownAgentIds.has(agentId)) delete out[agentId];
+// Two tabs can edit different switches on the same agent.
+type GrantEdits = Record<string, Partial<LeaderGrant>>;
+
+function changedGrants(
+  agents: Agent[],
+  original: BoardPolicy["leader_grants"],
+  draft: Record<string, LeaderGrant>,
+): GrantEdits {
+  const edits: GrantEdits = {};
+  for (const { id } of agents) {
+    for (const key of ["can_prioritize", "can_assign_others"] as const) {
+      const value = !!draft[id]?.[key];
+      if (value !== !!original?.[id]?.[key]) edits[id] = { ...edits[id], [key]: value };
+    }
   }
-  for (const [agentId, grant] of Object.entries(localGrants)) {
-    if (knownAgentIds.has(agentId)) out[agentId] = grant;
+  return edits;
+}
+
+function mergeGrants(
+  freshRaw: BoardPolicy["leader_grants"],
+  edits: GrantEdits,
+): Record<string, LeaderGrant> {
+  const out = { ...freshRaw };
+  for (const [id, edit] of Object.entries(edits)) {
+    const current = out[id] ?? { can_prioritize: false, can_assign_others: false };
+    const grant = { ...current, ...edit };
+    if (grant.can_prioritize || grant.can_assign_others) out[id] = grant;
+    else delete out[id];
   }
   return out;
 }
@@ -276,8 +298,7 @@ function BoardPolicyForm({
   readonly onSaved: () => void;
 }) {
   const { token } = useAuth();
-  // The form shows the EFFECTIVE values as the current state (ADR-0016
-  // D8); saving PUTs the whole document, so every field is always sent.
+  // Show effective values but leave inherited overrides unset on save.
   const [reopenCap, setReopenCap] = useState(String(policy.effective.reopen_cap_per_day));
   const [unblockCap, setUnblockCap] = useState(String(policy.effective.unblock_cap_per_day));
   const [selfApprove, setSelfApprove] = useState(policy.effective.self_approve_default);
@@ -293,16 +314,15 @@ function BoardPolicyForm({
 
   const capInvalid = reopenCap.trim() === "" || !Number.isInteger(Number(reopenCap)) || Number(reopenCap) < 0;
   const unblockCapInvalid = unblockCap.trim() === "" || !Number.isInteger(Number(unblockCap)) || Number(unblockCap) < 0;
-  const grantsDirty =
-    JSON.stringify(grants) !== JSON.stringify(normalizeGrants(policy.raw.leader_grants));
-  // S-416: the save bar counts the changed fields.
-  const changes = [
-    Number(reopenCap) !== policy.effective.reopen_cap_per_day,
-    Number(unblockCap) !== policy.effective.unblock_cap_per_day,
-    selfApprove !== policy.effective.self_approve_default,
-    leaderApproval !== policy.effective.leader_approval_allowed,
-    grantsDirty,
-  ].filter(Boolean).length;
+  // Use the same field differences for the save bar and the PUT.
+  const edits: BoardPolicy = {};
+  if (Number(reopenCap) !== policy.effective.reopen_cap_per_day) edits.reopen_cap_per_day = Number(reopenCap);
+  if (Number(unblockCap) !== policy.effective.unblock_cap_per_day) edits.unblock_cap_per_day = Number(unblockCap);
+  if (selfApprove !== policy.effective.self_approve_default) edits.self_approve_default = selfApprove;
+  if (leaderApproval !== policy.effective.leader_approval_allowed) edits.leader_approval_allowed = leaderApproval;
+  const grantEdits = changedGrants(agents, policy.raw.leader_grants, grants);
+  const grantsDirty = Object.keys(grantEdits).length > 0;
+  const changes = Object.keys(edits).length + Number(grantsDirty);
   const dirty = changes > 0;
 
   function discard() {
@@ -339,17 +359,9 @@ function BoardPolicyForm({
       // this UI doesn't know about (or that changed since page load)
       // is preserved instead of silently dropped.
       const fresh = await apiGet<BoardPolicyResponse>(`/squads/${squadId}/board-policy`, token);
-      await apiPut(`/squads/${squadId}/board-policy`, token, {
-        ...(fresh.raw ?? {}),
-        reopen_cap_per_day: Number(reopenCap),
-        unblock_cap_per_day: Number(unblockCap),
-        self_approve_default: selfApprove,
-        leader_approval_allowed: leaderApproval,
-        // S-294/S-297: this form owns grants for agents listed in the
-        // squad table; grants for any other agent id pass through from
-        // the freshly-fetched document untouched.
-        leader_grants: mergeGrants(fresh.raw?.leader_grants, grants, new Set(agents.map((a) => a.id))),
-      });
+      const merged = { ...fresh.raw, ...edits };
+      if (grantsDirty) merged.leader_grants = mergeGrants(fresh.raw.leader_grants, grantEdits);
+      await apiPut(`/squads/${squadId}/board-policy`, token, merged);
       setSavedNote("Board policy saved.");
       onSaved();
     } catch (err) {
