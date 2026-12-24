@@ -431,6 +431,20 @@ describe("paging (S-239)", () => {
     expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
   });
 
+  it("marks unread selections across pages and skips earlier read messages", async () => {
+    env.messages = manyMsgs(26);
+    env.messages[1] = msg("m1", { read_at: now() });
+    render(<InboxPage />);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Select message: Subject m0" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select message: Subject m1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Select message: Subject m25" }));
+    await userEvent.click(screen.getByRole("button", { name: "Mark 3 selected as read" }));
+    await vi.waitFor(() => expect(env.markRead).toHaveBeenCalledTimes(2));
+    expect(env.markRead).toHaveBeenCalledWith("m0");
+    expect(env.markRead).toHaveBeenCalledWith("m25");
+  });
+
   it("hides the pager when there are no messages", async () => {
     render(<InboxPage />);
     await screen.findByText("Your inbox is empty");

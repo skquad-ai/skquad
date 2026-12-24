@@ -108,6 +108,7 @@ answered approval leaves Unread. One nobody answers expires after the
 platform's approval expiry (48 hours by default, §3.8): its card reads
 Expired and it leaves Unread too. While an agent has an approval waiting,
 its status chip reads **Waiting for approval**.
+**Mark as Read** applies to selected unread messages across pages.
 
 ### 3.3 Squads
 
