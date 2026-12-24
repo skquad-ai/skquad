@@ -286,6 +286,8 @@ squad selected, or choose one of their squads on the audit page.
   - **Deleted entities:** shown as "A deleted agent" (etc.) with a copy-ID action. No ids are printed.
   - **Detail drawer:** a row opens it on the right (Escape closes it), with the sentence, names, decision code, risk tier, action and the raw metadata behind a disclosure.
   - **Load older events:** fetches the next page by cursor and appends it.
+    It stays available when filters leave a batch empty and an older
+    page is still available.
   - **Data:** filtering and paging run on the control plane (`GET /audit?paged=1`, `GET /squads/{id}/audit?paged=1`). Against an older control plane, the page filters the latest 100 events in the browser and says so.
   - **Scope:** squad owners pick one of their squads first.
 

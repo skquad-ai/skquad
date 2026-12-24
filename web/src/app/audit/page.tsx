@@ -456,7 +456,7 @@ function AuditLog({
   if (error) {
     return <div className="notice error">{error}</div>;
   }
-  if (entries.length === 0) {
+  if (entries.length === 0 && !hasMore) {
     return (
       <EmptyState
         title="No matching events"
@@ -467,7 +467,11 @@ function AuditLog({
   return (
     <div className="audit-layout">
       <div className="audit-main">
-        <AuditTable entries={entries} selectedId={selected?.id ?? null} onSelect={onSelect} />
+        {entries.length === 0 ? (
+          <EmptyState title="No matches in this batch" hint="Load older events to continue searching." />
+        ) : (
+          <AuditTable entries={entries} selectedId={selected?.id ?? null} onSelect={onSelect} />
+        )}
         <div className="audit-foot">
           <span>
             Showing {entries.length}
