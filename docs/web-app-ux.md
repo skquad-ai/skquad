@@ -120,6 +120,8 @@ A squad has four tabs:
   Tasks are created, assigned and moved by drag and drop. A task opens its
   page (`/squads/{id}/tasks/{tid}`) with its description, assignee,
   result, history and the thread of its run.
+  Dropping a card on another card in the same column moves it to that
+  card's position. Agents pick up the first eligible To do task.
 - **Cost:** the squad's spend over time, by agent and model.
 - **Settings:** squad context, the board policy (leader capabilities per
   agent, daily reopen and unblock caps;

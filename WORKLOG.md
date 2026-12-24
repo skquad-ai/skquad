@@ -4741,6 +4741,12 @@ D
 - Updated AppShell, the menu and breadcrumb helpers, route handlers, settings panels, resources, audit navigation, tests, globals.css, web README and web-app-ux §§2 and 3.8.
 - Ran Vitest in UTC (173 files, 2,510 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked both roles and themes, drawer keyboard behaviour, persistence and 17 route and role combinations in Playwright.
 - Moved inherited inline styles from the AI models, Users and Resources pages into the existing notice, field and resource sections of globals.css. The 102 focused tests, targeted ESLint, production build and 10 Playwright layout checks passed.
+## 2026-12-19 — Persist the displayed task priority after a board drop
+
+- Use the displayed target position for both upward and downward moves. Ignore self-drops and serialize rapid saves within each column while allowing other columns to update. (#1133)
+- Updated `docs/web-app-ux.md`, `app/squads/[id]/board/page.tsx`, `app/squads/[id]/board/reorder.jsdom.test.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/[id]/board` passed all 18 tests. `git diff --check` passed.
+
 ## 2026-12-19 — Refresh organization prompt history after saving (#1137)
 
 - Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
