@@ -3,7 +3,7 @@
 // squad cards (owner, mission, agent count and status dots, month-to-date
 // cost), empty/error states, and the New-squad modal flow (disabled
 // submit, trimmed payload, API error surfacing, refresh on success).
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,12 +26,8 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-vi.mock("../../components/PromptTemplatePicker", () => ({
-  PromptTemplatePicker: ({ onApply }: { onApply: (content: string) => void }) => (
-    <button type="button" onClick={() => onApply("template content")}>
-      apply-template
-    </button>
-  ),
+vi.mock("../../lib/promptTemplates", () => ({
+  listPromptTemplates: async () => [{ id: "tpl1", name: "Release", content: "template content" }],
 }));
 
 vi.mock("../../lib/auth", () => ({
@@ -196,12 +192,34 @@ describe("SquadsPage create modal", () => {
     const user = userEvent.setup();
     render(<SquadsPage />);
     await user.click(screen.getByRole("button", { name: "+ New squad" }));
-    await user.click(screen.getByRole("button", { name: "apply-template" }));
+    await user.click(await screen.findByRole("button", { name: "From template" }));
+    await user.click(screen.getByRole("menuitem", { name: "Release" }));
     const dialog = screen.getByRole("dialog", { name: /New squad/ });
     expect(within(dialog).getByLabelText(/Squad context/)).toHaveValue("template content");
     // Manual edits after the template still work (onChange branch).
     await user.type(within(dialog).getByLabelText(/Squad context/), " + extra");
     expect(within(dialog).getByLabelText(/Squad context/)).toHaveValue("template content + extra");
+  });
+
+  it("consumes Escape only while the template menu is open and preserves the squad draft", async () => {
+    const user = userEvent.setup();
+    render(<SquadsPage />);
+    await user.click(screen.getByRole("button", { name: "+ New squad" }));
+    const dialog = within(screen.getByRole("dialog", { name: /New squad/ }));
+    await user.type(dialog.getByLabelText(/Name/), "release-draft");
+    await user.type(dialog.getByLabelText(/Squad context/), "Keep these notes");
+    const toggle = await dialog.findByRole("button", { name: "From template" });
+    await user.click(toggle);
+    const item = dialog.getByRole("menuitem");
+    item.focus();
+    // jsdom doesn't dispatch a native dialog cancel. The first keydown
+    // must prevent that default action, the second should allow it.
+    expect(fireEvent.keyDown(item, { key: "Escape" })).toBe(false);
+    expect(dialog.queryByRole("menu")).not.toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+    expect(dialog.getByLabelText(/Name/)).toHaveValue("release-draft");
+    expect(dialog.getByLabelText(/Squad context/)).toHaveValue("Keep these notes");
+    expect(fireEvent.keyDown(toggle, { key: "Escape" })).toBe(true);
   });
 
   it("closes via the modal close button without creating", async () => {

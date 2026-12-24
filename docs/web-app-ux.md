@@ -248,7 +248,8 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
 
 ### 3.5 Creating squads and agents
 
-1. **Create a squad:** a name and a mission.
+1. **Create a squad:** a name and a mission. Escape closes the **From
+   template** menu and keeps the draft open.
 2. **Add an agent:** a name, a role, and its AI model, with an optional
    fallback model ([ADR-0010](adr/0010-ai-model-binding.md)). The model list
    holds the models the user may use.

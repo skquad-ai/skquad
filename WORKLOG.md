@@ -4741,6 +4741,12 @@ D
 - Updated AppShell, the menu and breadcrumb helpers, route handlers, settings panels, resources, audit navigation, tests, globals.css, web README and web-app-ux §§2 and 3.8.
 - Ran Vitest in UTC (173 files, 2,510 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked both roles and themes, drawer keyboard behaviour, persistence and 17 route and role combinations in Playwright.
 - Moved inherited inline styles from the AI models, Users and Resources pages into the existing notice, field and resource sections of globals.css. The 102 focused tests, targeted ESLint, production build and 10 Playwright layout checks passed.
+## 2026-12-19 — Keep the squad draft open when Escape closes the template menu
+
+- Consume Escape while the template menu is open and return focus to its trigger. Leave the surrounding dialog open with the current draft. (#1134)
+- Updated `docs/web-app-ux.md`, `app/squads/page.jsdom.test.tsx`, `components/PromptTemplatePicker.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/page.jsdom.test.tsx` passed all 17 tests. `git diff --check` passed.
+
 ## 2026-12-19 — Refresh organization prompt history after saving (#1137)
 
 - Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
