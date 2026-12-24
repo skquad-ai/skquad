@@ -4741,6 +4741,12 @@ D
 - Updated AppShell, the menu and breadcrumb helpers, route handlers, settings panels, resources, audit navigation, tests, globals.css, web README and web-app-ux §§2 and 3.8.
 - Ran Vitest in UTC (173 files, 2,510 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked both roles and themes, drawer keyboard behaviour, persistence and 17 route and role combinations in Playwright.
 - Moved inherited inline styles from the AI models, Users and Resources pages into the existing notice, field and resource sections of globals.css. The 102 focused tests, targeted ESLint, production build and 10 Playwright layout checks passed.
+## 2026-12-19 — Clear replaced memory files before parsing new input (#1128)
+
+- Discard the previous file and batch name on replacement and ignore file reads superseded by typing or a newer selection.
+- Updated `AgentMemoryPanel.tsx`, `AgentMemoryPanel.jsdom.test.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'AgentMemoryPanel.jsdom.test.tsx'` passed all 19 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
+
 ## 2026-12-19 — Refresh organization prompt history after saving (#1137)
 
 - Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.

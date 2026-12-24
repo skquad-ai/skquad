@@ -4,7 +4,7 @@
 // memories" dialog (payload, result note, refresh, errors,
 // validation-gated button, file parsing). S-447: no review states;
 // Delete with a confirm that quotes the memory.
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -365,12 +365,32 @@ describe("import flow", () => {
     );
   });
 
-  it("reports a file it cannot parse", async () => {
+  it("discards the previous file if its replacement cannot be parsed", async () => {
     state.list = listResponse([]);
     render(<AgentMemoryPanel agentId="ag-1" />);
     await openAddDialog();
+    const input = screen.getByLabelText("Memory file");
+    await userEvent.upload(input, new File(['["old"]'], "first.json", { type: "application/json" }));
+    await screen.findByText(/Loaded 1 item from first.json/);
     const file = new File(["{not json"], "bad.json", { type: "application/json" });
-    await userEvent.upload(screen.getByLabelText("Memory file"), file);
+    await userEvent.upload(input, file);
     expect(await screen.findByRole("alert")).toHaveTextContent("bad.json: Could not parse JSON file.");
+    expect(screen.getByRole("button", { name: "Add 0 memories" })).toBeDisabled();
+    expect(mockedPost).not.toHaveBeenCalled();
+  });
+
+  it("ignores a slow file after the user starts typing instead", async () => {
+    state.list = listResponse([]);
+    render(<AgentMemoryPanel agentId="ag-1" />);
+    await openAddDialog();
+    const pending = Promise.withResolvers<string>();
+    const file = new File([], "slow.json", { type: "application/json" });
+    vi.spyOn(file, "text").mockReturnValue(pending.promise);
+    await userEvent.upload(screen.getByLabelText("Memory file"), file);
+    await userEvent.type(screen.getByLabelText("Memory entries to import"), "new entry");
+    await act(async () => pending.resolve('["old"]'));
+    expect(screen.getByLabelText("Memory entries to import")).toHaveValue("new entry");
+    expect(screen.getByRole("button", { name: "Add 1 memory" })).toBeEnabled();
+    expect(screen.queryByText(/Loaded 1 item from slow.json/)).not.toBeInTheDocument();
   });
 });
