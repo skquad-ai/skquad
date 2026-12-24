@@ -82,6 +82,7 @@ const env = vi.hoisted(() => ({
   putFailOnce: [] as (() => unknown)[],
   deletes: [] as string[],
   postThrow: null as unknown,
+  chatSend: null as Promise<void> | null,
   patchThrow: null as unknown,
   // S-439: what the agent PATCH answers (the control plane returns the agent).
   patchResponse: {} as unknown,
@@ -322,6 +323,7 @@ vi.mock("../../../../../lib/api", () => ({
   apiPost: async (path: string, _token: string, body: unknown) => {
     env.posts.push({ path, body });
     if (env.postThrow) throw env.postThrow;
+    if (path.endsWith("/chat") && env.chatSend) return env.chatSend;
     if (path.endsWith("/restart")) return env.restartPods ?? {};
     if (path.endsWith("/chat/reset")) return env.resetEmpty ? {} : { archived: 3 };
     return {};
@@ -510,6 +512,7 @@ beforeEach(() => {
   env.putFailOnce = [];
   env.deletes = [];
   env.postThrow = null;
+  env.chatSend = null;
   env.patchThrow = null;
   env.patchResponse = {};
   env.putError = null;
@@ -1059,6 +1062,20 @@ describe("chat thread", () => {
     // The message wakes the agent: the header reads it again at once.
     expect(env.refreshes).toContain("/squads/sq1/agents");
     expect(box).toHaveValue("");
+  });
+
+  it.each(["next", "first"])("keeps the new draft '%s' when the previous send finishes", async (next) => {
+    let finish!: () => void;
+    env.chatSend = new Promise<void>((resolve) => { finish = resolve; });
+    render(<AgentProfilePage />);
+    const box = screen.getByPlaceholderText("Message coder… (/reset, /restart)");
+    fireEvent.change(box, { target: { value: "first" } });
+    await userEvent.click(screen.getByRole("button", { name: "Send message" }));
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.change(box, { target: { value: next } });
+    finish();
+    await vi.waitFor(() => expect(env.refreshes).toContain("/agents/ag1/chat"));
+    expect(box).toHaveValue(next);
   });
 
   it("first keystroke wakes a scaled-to-zero agent", async () => {

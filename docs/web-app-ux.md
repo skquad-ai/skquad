@@ -167,6 +167,8 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
   thinking level with a spinner, until the turn's final reply. A sub-agent thread opens to the right of the chat; a drag handle
   resizes it (panel ≥ 320 px, chat ≥ 380 px, width remembered per browser).
   Task markers keep a Details button after the task is done.
+  Users can draft the next message while a send is pending. A successful
+  send clears only the submitted text and attachments.
   **Approval requests**
   ([ADR-0028](adr/0028-exec-risk-tiers.md)) sit in the thread where the
   agent asked: "<agent> asks to run a command" (or push to a repository,
