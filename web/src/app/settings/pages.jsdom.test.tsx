@@ -586,6 +586,36 @@ describe("Users, roles and grants", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Last platform admin");
   });
 
+  it("waits for existing grants before allowing edits and retains them when adding another model", async () => {
+    const user = userEvent.setup();
+    setApi("/ai-models?status=active", [model, orphanModel]);
+    setApi("/users/u2/models", null, { loading: true });
+    const { rerender } = render(<UsersPage />);
+    await user.click(screen.getAllByRole("button", { name: "Manage models" })[1]);
+    const orphan = screen.getByRole("checkbox", { name: /Orphan/ });
+    const save = screen.getByRole("button", { name: "Save grants" });
+    expect(orphan).toBeDisabled();
+    expect(save).toBeDisabled();
+    await user.click(orphan);
+
+    setApi("/users/u2/models", null, { error: "Grants unavailable" });
+    rerender(<UsersPage />);
+    expect(screen.getByText("Grants unavailable")).toBeInTheDocument();
+    expect(orphan).toBeDisabled();
+    expect(save).toBeDisabled();
+    expect(env.apiPut).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(env.refreshed).toContain("/users/u2/models");
+
+    setApi("/users/u2/models", [model]);
+    rerender(<UsersPage />);
+    expect(screen.getByRole("checkbox", { name: /GPT-6 Sol/ })).toBeChecked();
+    expect(orphan).not.toBeChecked();
+    await user.click(orphan);
+    await user.click(save);
+    expect(env.apiPut).toHaveBeenCalledWith("/users/u2/models", "tok", { model_ids: ["m1", "m2"] });
+  });
+
   it("grant editor toggles models, shows the diff and saves with PUT", async () => {
     const user = userEvent.setup();
     setApi("/ai-models?status=active", [model, orphanModel]);
