@@ -120,6 +120,8 @@ A squad has four tabs:
   Tasks are created, assigned and moved by drag and drop. A task opens its
   page (`/squads/{id}/tasks/{tid}`) with its description, assignee,
   result, history and the thread of its run.
+  If an image fails to attach after task creation, **Retry attachment**
+  resumes on the same task. Closing the dialog keeps the task.
 - **Cost:** the squad's spend over time, by agent and model.
 - **Settings:** squad context, the board policy (leader capabilities per
   agent, daily reopen and unblock caps;

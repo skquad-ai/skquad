@@ -45,7 +45,7 @@ vi.mock("../../../../lib/api", async (importOriginal) => {
   };
 });
 
-function renderModal() {
+function renderModal(onCreated = vi.fn()) {
   return render(
     <TaskCreateModal
       columnLabel="Backlog"
@@ -54,7 +54,7 @@ function renderModal() {
       token="tok"
       targetStatus="backlog"
       onClose={() => undefined}
-      onCreated={vi.fn()}
+      onCreated={onCreated}
     />,
   );
 }
@@ -81,8 +81,8 @@ describe("attach image (requirement 6)", () => {
     expect(screen.getByRole("button", { name: /Attach image/ })).toBeEnabled();
   });
 
-  it("uploads the picked file and posts it to the new task's thread on submit", async () => {
-    renderModal();
+  function submitWithImage(onCreated = vi.fn()) {
+    renderModal(onCreated);
     pickOption(screen.getByLabelText(/Assignee/), "a1");
     fireEvent.change(document.querySelector('input[type="file"]')!, {
       target: { files: [new File(["data"], "shot.png", { type: "image/png" })] },
@@ -91,13 +91,90 @@ describe("attach image (requirement 6)", () => {
 
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: "Broken header" } });
     fireEvent.click(screen.getByRole("button", { name: "Create task" }));
+  }
 
+  it("uploads the picked file and posts it to the new task's thread on submit", async () => {
+    submitWithImage();
     await waitFor(() => expect(vi.mocked(api.apiUploadImage)).toHaveBeenCalled());
     const posts = vi.mocked(api.apiPost).mock.calls.map((c) => c[0]);
     expect(posts).toContain("/squads/s1/board/tasks");
     expect(posts).toContain("/tasks/t9/messages");
     const messageCall = vi.mocked(api.apiPost).mock.calls.find((c) => c[0] === "/tasks/t9/messages");
     expect((messageCall?.[2] as { attachments: string[] }).attachments).toEqual(["up1"]);
+  });
+
+  it("retries only the attachment after the task has been created", async () => {
+    vi.mocked(api.apiUploadImage).mockRejectedValueOnce(new Error("Upload temporarily unavailable"));
+    const onCreated = vi.fn();
+    submitWithImage(onCreated);
+    expect(await screen.findByText("Upload temporarily unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/Task created/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Title/)).toBeDisabled();
+    expect(screen.getByLabelText(/Description/)).toBeDisabled();
+    expect(screen.getByRole("combobox")).toBeDisabled();
+    expect(onCreated).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry attachment" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect(api.apiUploadImage).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.apiPost).mock.calls.map(([path]) => path)).toEqual([
+      "/squads/s1/board/tasks",
+      "/tasks/t9/messages",
+    ]);
+  });
+
+  it("reuses a successful upload when only the thread message failed", async () => {
+    vi.mocked(api.apiPost).mockResolvedValueOnce({ id: "t1" }).mockRejectedValueOnce(new Error("Post failed"));
+    const onCreated = vi.fn();
+    submitWithImage(onCreated);
+    expect(await screen.findByText("Post failed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry attachment" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect(api.apiUploadImage).toHaveBeenCalledOnce();
+    expect(vi.mocked(api.apiPost).mock.calls.map(([path]) => path)).toEqual([
+      "/squads/s1/board/tasks",
+      "/tasks/t1/messages",
+      "/tasks/t1/messages",
+    ]);
+    expect(api.apiPost).toHaveBeenLastCalledWith(
+      "/tasks/t1/messages",
+      "tok",
+      expect.objectContaining({ attachments: ["up1"] }),
+    );
+  });
+
+  it("uploads a replacement image to the same task after a message error", async () => {
+    vi.mocked(api.apiPost).mockResolvedValueOnce({ id: "t1" }).mockRejectedValueOnce(new Error("Post failed"));
+    const onCreated = vi.fn();
+    submitWithImage(onCreated);
+    await screen.findByText("Post failed");
+    const replacement = new File(["fixed"], "fixed.png", { type: "image/png" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [replacement] } });
+    fireEvent.click(screen.getByRole("button", { name: "Retry attachment" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect(api.apiUploadImage).toHaveBeenLastCalledWith("/uploads", "tok", replacement, "?squad_id=s1");
+    expect(api.apiPost).toHaveBeenLastCalledWith("/tasks/t1/messages", "tok", expect.anything());
+  });
+
+  it("refreshes the board when closing after a failed attachment", async () => {
+    vi.mocked(api.apiUploadImage).mockRejectedValueOnce(new Error("Upload failed"));
+    const onCreated = vi.fn();
+    submitWithImage(onCreated);
+    await screen.findByText("Upload failed");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCreated).toHaveBeenCalledOnce();
+    expect(api.apiPost).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the form editable if task creation itself failed", async () => {
+    vi.mocked(api.apiPost).mockRejectedValueOnce(new Error("Create failed"));
+    const onCreated = vi.fn();
+    submitWithImage(onCreated);
+    await screen.findByText("Create failed");
+    expect(screen.getByLabelText(/Title/)).toBeEnabled();
+    expect(api.apiUploadImage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Create task" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect(api.apiUploadImage).toHaveBeenCalledOnce();
   });
 
   it("skips the attachment flow when no file was picked", async () => {
