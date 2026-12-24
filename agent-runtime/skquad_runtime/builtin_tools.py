@@ -3043,6 +3043,19 @@ def _validate_wait_deadline(deadline: str) -> str:
     return ""
 
 
+def _wait_url_problem(url: str, resource_id: str) -> str:
+    """Error message for a bad wait url, "" when valid. With resource_id
+    the url is a path under the API resource (a single leading /, never
+    a protocol-relative //host); without it, an absolute https:// URL."""
+    if resource_id:
+        if url.startswith("/") and not url.startswith("//"):
+            return ""
+        return "wait_for add: with resource_id, url must be a path starting with /"
+    if url.startswith("https://"):
+        return ""
+    return "wait_for add: url must be an absolute https:// URL"
+
+
 def _arg_str(call: ToolCall, name: str) -> str:
     """One string argument, trimmed (extracted from _add: each `or` in
     the inline form counted as a branch for S3776)."""
@@ -3193,14 +3206,9 @@ class WaitTool:
     def _add(self, call: ToolCall) -> ToolResult:
         url = _arg_str(call, "url")
         resource_id = _arg_str(call, "resource_id")
-        if resource_id:
-            if not url.startswith("/") or url.startswith("//"):
-                return ToolResult(
-                    content="wait_for add: with resource_id, url must be a path starting with /",
-                    ok=False,
-                )
-        elif not url.startswith("https://"):
-            return ToolResult(content="wait_for add: url must be an absolute https:// URL", ok=False)
+        url_err = _wait_url_problem(url, resource_id)
+        if url_err:
+            return ToolResult(content=url_err, ok=False)
         interval, interval_err = _parse_wait_interval(
             call.arguments.get("interval_seconds", WAIT_MIN_INTERVAL_SECONDS)
         )
