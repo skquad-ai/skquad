@@ -17,9 +17,9 @@
 //	anything else                        failure: counts toward
 //	                                     maxWaitFailures in a row
 //
-// A wait that still holds a bearer is polled the old way: the gateway
-// route takes no credential, and bearers are retired in the next step
-// (ADR-0033 D4).
+// A wait on an API resource sends its resource_id too; the gateway's rest
+// driver adds the resource's credential. Waits that still hold a bearer
+// are retired before any fetch (ADR-0033 D4, wait_for.go).
 package httpapi
 
 import (
@@ -82,8 +82,7 @@ func handleWaitPollError(ctx context.Context, store Store, w *domain.Wait, now t
 			status: domain.WaitStatusFailed, note: note, reason: reason,
 		})
 	default:
-		recordWaitFailure(ctx, store, w.ID, now, err)
-		return false
+		return recordWaitFailure(ctx, store, w, now, err)
 	}
 }
 
@@ -105,7 +104,11 @@ func newGatewayWaitFetcher(baseURL, internalToken string) *gatewayWaitFetcher {
 }
 
 func (g *gatewayWaitFetcher) fetch(ctx context.Context, w *domain.Wait) (int, []byte, error) {
-	payload, err := json.Marshal(map[string]string{"agent_id": w.AgentID, "wait_id": w.ID, "url": w.URL})
+	fields := map[string]string{"agent_id": w.AgentID, "wait_id": w.ID, "url": w.URL}
+	if w.ResourceID != "" {
+		fields["resource_id"] = w.ResourceID
+	}
+	payload, err := json.Marshal(fields)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -178,15 +181,16 @@ func NewWaitFetcher(cfg *config.Config) waitFetcher {
 	if cfg == nil || !cfg.WaitForViaGateway {
 		return direct
 	}
-	if cfg.ToolGatewayURL == "" || cfg.GatewayInternalToken == "" {
+	if !waitsViaGateway(cfg) {
 		slog.Warn("SKQUAD_WAITFOR_VIA_GATEWAY is on but the tool gateway URL or internal token is missing; wait_for polls stay in the control plane")
 		return direct
 	}
-	gw := newGatewayWaitFetcher(cfg.ToolGatewayURL, cfg.GatewayInternalToken)
-	return func(ctx context.Context, w *domain.Wait) (int, []byte, error) {
-		if w.Bearer != "" {
-			return direct(ctx, w)
-		}
-		return gw.fetch(ctx, w)
-	}
+	return newGatewayWaitFetcher(cfg.ToolGatewayURL, cfg.GatewayInternalToken).fetch
+}
+
+// waitsViaGateway reports whether the poller uses the tool gateway: the
+// setting is on and the gateway URL and internal token are set. Waits on
+// an API resource need it, since only the gateway holds the credential.
+func waitsViaGateway(cfg *config.Config) bool {
+	return cfg != nil && cfg.WaitForViaGateway && cfg.ToolGatewayURL != "" && cfg.GatewayInternalToken != ""
 }

@@ -167,13 +167,28 @@ func TestWaitTickFailureCapDisables(t *testing.T) {
 		now := base.Add(time.Duration(i) * (waitClaimSafetyNet + time.Minute))
 		fired, err := TickWaitsOnce(ctx, store, now, boom)
 		require.NoError(t, err)
-		require.Equal(t, 0, fired)
+		if i < maxWaitFailures-1 {
+			require.Equal(t, 0, fired, "failure %d must not wake the agent", i+1)
+		} else {
+			require.Equal(t, 1, fired, "the failure that disables the wait wakes the agent")
+		}
 	}
 	listed, err := store.ListWaits(ctx, agent.ID)
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
 	require.False(t, listed[0].Enabled)
 	require.Contains(t, listed[0].DisabledReason, "consecutive failures")
+
+	tasks, err := store.ListAgentTasks(ctx, agent.ID)
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	require.Contains(t, tasks[0].Title, "Wait stopped")
+	require.Contains(t, tasks[0].Description, "no route to host")
+
+	// A later tick finds nothing due: the disabled wait does not wake twice.
+	fired, err := TickWaitsOnce(ctx, store, base.Add(24*time.Hour), boom)
+	require.NoError(t, err)
+	require.Zero(t, fired)
 }
 
 func TestWaitFireLinksTaskThreadNote(t *testing.T) {
@@ -263,15 +278,16 @@ func TestWaitAPILifecycle(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, rec.Code)
 }
 
-func TestWaitAPIBearerNeverEchoed(t *testing.T) {
-	handler, _, _, agent, credential := waitAPISetup(t, "wait-bearer")
+func TestWaitAPIRefusesBearer(t *testing.T) {
+	handler, store, _, agent, credential := waitAPISetup(t, "wait-bearer")
 	body := waitBody(map[string]any{"bearer": "ghp_secrettoken"})
-	var created domain.Wait
-	doAgentJSON(t, handler, agent.ID, credential, http.MethodPost, pathWaits, body, http.StatusCreated, &created)
-	require.NotContains(t, created.URL, "ghp_secrettoken")
-	raw, err := json.Marshal(created)
+	rec := doAgentRequest(t, handler, agent.ID, credential, http.MethodPost, pathWaits, body)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Contains(t, rec.Body.String(), bearerRetiredReason)
+	require.NotContains(t, rec.Body.String(), "ghp_secrettoken")
+	listed, err := store.ListWaits(context.Background(), agent.ID)
 	require.NoError(t, err)
-	require.NotContains(t, string(raw), "ghp_secrettoken")
+	require.Empty(t, listed)
 }
 
 func TestWaitAPIValidation(t *testing.T) {

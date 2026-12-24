@@ -32,6 +32,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
+	"github.com/skquad-ai/skquad/shared/confirmgate"
 )
 
 const (
@@ -123,7 +124,11 @@ func newGuardedFetcher() waitFetcher {
 		},
 	}
 	return func(ctx context.Context, w *domain.Wait) (int, []byte, error) {
-		return fetchGuarded(client, ctx, w.URL, w.Bearer)
+		if w.ResourceID != "" {
+			// Only the tool gateway holds the resource's credential.
+			return 0, nil, errors.New("this wait names an API resource, which only the tool gateway can check (SKQUAD_WAITFOR_VIA_GATEWAY is off)")
+		}
+		return fetchGuarded(client, ctx, w.URL, "")
 	}
 }
 
@@ -183,11 +188,48 @@ func TickWaitsOnce(ctx context.Context, store Store, now time.Time, fetch waitFe
 
 // recordWaitFailure logs a failed check and lets the store decide when
 // the wait is auto-disabled after maxWaitFailures consecutive failures.
-func recordWaitFailure(ctx context.Context, store Store, waitID string, now time.Time, cause error) {
+// The failure that disables it also wakes the agent, so it is not left
+// waiting for a wake that will never come. Returns true when it woke.
+func recordWaitFailure(ctx context.Context, store Store, w *domain.Wait, now time.Time, cause error) bool {
 	reason := fmt.Sprintf("auto-disabled after %d consecutive failures: %v", maxWaitFailures, cause)
-	if ferr := store.FailWaitCheck(ctx, waitID, now, maxWaitFailures, reason); ferr != nil {
-		slog.Error("recording wait failure", "wait", waitID, "error", ferr)
+	disabled, ferr := store.FailWaitCheck(ctx, w.ID, now, maxWaitFailures, reason)
+	if ferr != nil {
+		slog.Error("recording wait failure", "wait", w.ID, "error", ferr)
+		return false
 	}
+	if !disabled {
+		return false
+	}
+	fireWait(ctx, store, w, now, domain.WaitStatusFailed,
+		fmt.Sprintf("Your wait was stopped after %d failed checks in a row. The last failure: %v", maxWaitFailures, cause))
+	return true
+}
+
+// bearerRetiredReason is the disabled_reason of a wait created with a
+// bearer before ADR-0033 D4.
+const bearerRetiredReason = "bearer_retired"
+
+// retireBearerWait stops a wait that still holds a bearer, wakes the
+// agent once with what to do instead, then clears the stored token. The
+// token is cleared only once the wait is stopped: if stopping fails, the
+// wait keeps its bearer, so the next check retires it again instead of
+// polling without it.
+func retireBearerWait(ctx context.Context, store Store, w *domain.Wait, now time.Time) bool {
+	note := "The platform no longer stores credentials in waits, so this wait was stopped and its token deleted. " +
+		"To watch a private API, create the wait again with resource_id naming an API resource you hold a grant to; " +
+		"the tool gateway adds that resource's credential for you."
+	fired := finishWait(ctx, store, w, now, waitFiring{
+		status: domain.WaitStatusFailed, note: note, reason: bearerRetiredReason,
+	})
+	if !fired {
+		return false
+	}
+	if err := store.ClearWaitBearer(ctx, w.ID); err != nil {
+		// The wait is stopped and never polled again; the column drop
+		// removes the token.
+		slog.Error("clearing a retired wait bearer", "wait", w.ID, "error", err)
+	}
+	return true
 }
 
 // matchWaitResponse applies the done_when predicate to one fetch result.
@@ -236,8 +278,10 @@ func checkWait(ctx context.Context, store Store, w *domain.Wait, now time.Time, 
 	if err != nil {
 		// Validated at creation; a failure here means the row was
 		// corrupted underneath us.
-		recordWaitFailure(ctx, store, w.ID, now, err)
-		return false
+		return recordWaitFailure(ctx, store, w, now, err)
+	}
+	if w.Bearer != "" {
+		return retireBearerWait(ctx, store, w, now)
 	}
 	status, body, err := fetch(ctx, w)
 	if err != nil {
@@ -348,9 +392,11 @@ func fireWait(ctx context.Context, store Store, w *domain.Wait, firedAt time.Tim
 // --- REST API (agent-scoped, authenticateAgent) --------------------------
 
 type createWaitRequest struct {
-	Title           string          `json:"title,omitempty"`
-	URL             string          `json:"url"`
+	Title string `json:"title,omitempty"`
+	URL   string `json:"url"`
+	// Bearer is refused (ADR-0033 D4); kept only to say so.
 	Bearer          string          `json:"bearer,omitempty"`
+	ResourceID      string          `json:"resource_id,omitempty"`
 	TaskID          string          `json:"task_id,omitempty"`
 	IntervalSeconds int             `json:"interval_seconds"`
 	Deadline        string          `json:"deadline"`
@@ -366,9 +412,15 @@ func (s *Server) createWait(w http.ResponseWriter, r *http.Request) {
 	if !s.waitForToolEnabled(w, r) {
 		return
 	}
-	urlValue, err := domain.ValidateWaitURL(req.URL)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_url", err.Error())
+	if strings.TrimSpace(req.Bearer) != "" {
+		writeError(w, http.StatusBadRequest, "bearer_retired",
+			"wait_for no longer takes a bearer: to watch a private API, set resource_id to an API resource you hold a grant to, and url to a path under it")
+		return
+	}
+	req.ResourceID = strings.TrimSpace(req.ResourceID)
+	urlValue, status, code, msg := s.waitTarget(r, principal.Agent.ID, req.URL, req.ResourceID)
+	if code != "" {
+		writeError(w, status, code, msg)
 		return
 	}
 	if _, err := domain.ValidateDoneWhen(req.DoneWhen); err != nil {
@@ -389,10 +441,6 @@ func (s *Server) createWait(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_deadline", err.Error())
 		return
 	}
-	if len(req.Bearer) > domain.MaxWaitBearer {
-		writeError(w, http.StatusBadRequest, "invalid_bearer", "bearer token too long")
-		return
-	}
 	if req.TaskID != "" {
 		task, err := s.store.GetTask(r.Context(), req.TaskID)
 		if err != nil || task.AssigneeAgentID != principal.Agent.ID {
@@ -409,7 +457,7 @@ func (s *Server) createWait(w http.ResponseWriter, r *http.Request) {
 		SquadID:         principal.Agent.SquadID,
 		Title:           trimRunes(strings.TrimSpace(req.Title), domain.MaxWaitTitle),
 		URL:             urlValue,
-		Bearer:          req.Bearer,
+		ResourceID:      req.ResourceID,
 		TaskID:          req.TaskID,
 		IntervalSeconds: req.IntervalSeconds,
 		Deadline:        deadline.UTC(),
@@ -424,6 +472,44 @@ func (s *Server) createWait(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
+}
+
+// waitTarget validates what a new wait polls. Without a resource it is an
+// absolute https URL. With one (ADR-0033 D3) it is a path under an API
+// resource the agent holds a live rest grant to, polled through the tool
+// gateway, which adds the resource's credential. It returns the target,
+// or an HTTP status, error code and message when it is refused.
+func (s *Server) waitTarget(r *http.Request, agentID, rawURL, resourceID string) (string, int, string, string) {
+	if resourceID == "" {
+		u, err := domain.ValidateWaitURL(rawURL)
+		if err != nil {
+			return "", http.StatusBadRequest, "invalid_url", err.Error()
+		}
+		return u, 0, "", ""
+	}
+	path, err := domain.ValidateWaitPath(rawURL)
+	if err != nil {
+		return "", http.StatusBadRequest, "invalid_url", err.Error()
+	}
+	if !waitsViaGateway(s.cfg) {
+		return "", http.StatusBadRequest, "resource_needs_gateway", "waits on an API resource run through the tool gateway, which is not in use for wait_for on this platform"
+	}
+	perm, resource, err := s.activeGrantFor(r.Context(), agentID, resourceID)
+	if err != nil && !errors.Is(err, errGrantNotHeld) {
+		return "", http.StatusInternalServerError, "internal", "could not check the grant"
+	}
+	if err != nil || resource.Type != domain.ResRest {
+		return "", http.StatusBadRequest, "resource_not_granted", "resource_id must name an API resource you hold a grant to"
+	}
+	// The gateway refuses polls on a resource that needs owner approval
+	// per call; refuse the wait now instead of after its first check.
+	// Same rule and inputs as the gateway's (the grant as the policy
+	// snapshot shows it).
+	pg := newPolicyGrant(perm, resource)
+	if required, _ := confirmgate.Requirement(pg.Config, pg.Ceiling, "rest_call"); required {
+		return "", http.StatusBadRequest, "resource_needs_approval", "this API resource needs owner approval for each call, so it cannot be checked on a schedule"
+	}
+	return path, 0, "", ""
 }
 
 func (s *Server) listWaits(w http.ResponseWriter, r *http.Request) {

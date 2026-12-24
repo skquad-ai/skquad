@@ -21,7 +21,7 @@ import (
 const waitColumns = `id, agent_id, squad_id, title, url, bearer, task_id,
 	interval_seconds, deadline, done_when, enabled, next_check_at,
 	last_check_at, last_check_status, fail_count, disabled_reason,
-	result_snippet, created_by_type, created_by_id, created_at`
+	result_snippet, created_by_type, created_by_id, created_at, resource_id`
 
 func scanWait(scan func(dest ...any) error) (*domain.Wait, error) {
 	var w domain.Wait
@@ -32,7 +32,7 @@ func scanWait(scan func(dest ...any) error) (*domain.Wait, error) {
 		&w.ID, &w.AgentID, &w.SquadID, &w.Title, &w.URL, &bearer, &taskID,
 		&w.IntervalSeconds, &w.Deadline, &spec, &w.Enabled, &w.NextCheckAt,
 		&lastCheckAt, &w.LastCheckStatus, &w.FailCount, &w.DisabledReason,
-		&snippet, &w.CreatedByType, &w.CreatedByID, &w.CreatedAt,
+		&snippet, &w.CreatedByType, &w.CreatedByID, &w.CreatedAt, &w.ResourceID,
 	); err != nil {
 		return nil, mapPgErr(err)
 	}
@@ -67,12 +67,12 @@ func (p *PostgresStore) CreateWait(ctx context.Context, w *domain.Wait) (*domain
 	}
 	row := p.pool.QueryRow(ctx, `
 		INSERT INTO waits
-			(id, agent_id, squad_id, title, url, bearer, task_id,
+			(id, agent_id, squad_id, title, url, resource_id, task_id,
 			 interval_seconds, deadline, done_when, enabled, next_check_at,
 			 created_by_type, created_by_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14)
 		RETURNING `+waitColumns,
-		id, w.AgentID, w.SquadID, w.Title, w.URL, w.Bearer, taskID,
+		id, w.AgentID, w.SquadID, w.Title, w.URL, w.ResourceID, taskID,
 		w.IntervalSeconds, w.Deadline, string(w.DoneWhen), w.Enabled, w.NextCheckAt,
 		createdByType, w.CreatedByID,
 	)
@@ -177,7 +177,7 @@ func (p *PostgresStore) FinishWaitCheck(ctx context.Context, id string, outcome 
 	return mapPgErr(err)
 }
 
-func (p *PostgresStore) FailWaitCheck(ctx context.Context, id string, checkedAt time.Time, maxFailures int, reason string) error {
+func (p *PostgresStore) FailWaitCheck(ctx context.Context, id string, checkedAt time.Time, maxFailures int, reason string) (bool, error) {
 	var disableExpr, reasonExpr string
 	if maxFailures > 0 {
 		// $3 and $4 are maxFailures and reason, appended below. (They
@@ -188,21 +188,28 @@ func (p *PostgresStore) FailWaitCheck(ctx context.Context, id string, checkedAt 
 		disableExpr = ``
 		reasonExpr = `disabled_reason`
 	}
+	// The CTE keeps the enabled value from before the update, so the
+	// caller learns whether this failure is the one that disabled it.
 	query := `
+		WITH before AS (SELECT enabled FROM waits WHERE id = $1)
 		UPDATE waits
 		SET last_check_at = $2,
 		    last_check_status = 'failed',
 		    fail_count = fail_count + 1,
 		    enabled = enabled ` + disableExpr + `,
 		    disabled_reason = ` + reasonExpr + `
-		WHERE id = $1`
+		WHERE id = $1
+		RETURNING (SELECT enabled FROM before), enabled`
 	var args []any
 	args = append(args, id, checkedAt)
 	if maxFailures > 0 {
 		args = append(args, maxFailures, reason)
 	}
-	_, err := p.pool.Exec(ctx, query, args...)
-	return mapPgErr(err)
+	var wasEnabled, enabled bool
+	if err := p.pool.QueryRow(ctx, query, args...).Scan(&wasEnabled, &enabled); err != nil {
+		return false, mapPgErr(err)
+	}
+	return wasEnabled && !enabled, nil
 }
 
 func (p *PostgresStore) SkipWaitCheck(ctx context.Context, id string, checkedAt, next time.Time) error {
@@ -213,5 +220,10 @@ func (p *PostgresStore) SkipWaitCheck(ctx context.Context, id string, checkedAt,
 		    next_check_at = $3
 		WHERE id = $1
 	`, id, checkedAt, next)
+	return mapPgErr(err)
+}
+
+func (p *PostgresStore) ClearWaitBearer(ctx context.Context, id string) error {
+	_, err := p.pool.Exec(ctx, `UPDATE waits SET bearer = '' WHERE id = $1`, id)
 	return mapPgErr(err)
 }

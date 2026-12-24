@@ -57,6 +57,11 @@ system:
      deadline: <now + ~1h>
    ```
 
+   For a private repository, name the GitHub API resource the agent is
+   granted (`resource_id: <id>`) and pass the path alone as `url`
+   (`/repos/<owner>/<repo>/actions/runs?head_sha=<sha>&per_page=1`); the
+   platform adds the resource's credential. A wait never carries a token.
+
    `conclusion` (`success`/`failure`) is the field to branch on once the
    run completes; a failure means read the annotations via `github-rest`,
    fix, push, repeat.

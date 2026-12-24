@@ -31,7 +31,11 @@ func waitGatewayStub(t *testing.T, calls *atomic.Int32, status int, body any) *h
 		require.Empty(t, r.Header.Get("Authorization"), "no agent or upstream credential is sent")
 		var in map[string]string
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&in))
-		require.ElementsMatch(t, []string{"agent_id", "wait_id", "url"}, keysOfStrings(in), "exactly the route's fields")
+		want := []string{"agent_id", "wait_id", "url"}
+		if _, ok := in["resource_id"]; ok {
+			want = append(want, "resource_id")
+		}
+		require.ElementsMatch(t, want, keysOfStrings(in), "exactly the route's fields")
 		require.NotEmpty(t, in["agent_id"])
 		require.NotEmpty(t, in["wait_id"])
 		w.Header().Set("Content-Type", "application/json")
@@ -86,7 +90,8 @@ func TestWaitPollRateLimitedIsSkippedNotFailed(t *testing.T) {
 	w, err := store.CreateWait(ctx, newTestWait(t, agent, map[string]any{"json_field": "status", "equals": "success"}))
 	require.NoError(t, err)
 	// One earlier failure: a skip must neither count nor clear it.
-	require.NoError(t, store.FailWaitCheck(ctx, w.ID, now.Add(-time.Hour), maxWaitFailures, "x"))
+	_, err = store.FailWaitCheck(ctx, w.ID, now.Add(-time.Hour), maxWaitFailures, "x")
+	require.NoError(t, err)
 
 	fired, err := TickWaitsOnce(ctx, store, now, gatewayFetcherFor(gw.URL))
 	require.NoError(t, err)
@@ -192,15 +197,8 @@ func TestWaitFetcherChoosesThePath(t *testing.T) {
 	require.Error(t, err)
 	require.Zero(t, calls.Load())
 
-	// A wait that still holds a bearer is polled the old way.
-	cfg.GatewayInternalToken = waitGWToken
-	withBearer := *w
-	withBearer.Bearer = "tok"
-	_, _, err = NewWaitFetcher(cfg)(context.Background(), &withBearer)
-	require.Error(t, err)
-	require.Zero(t, calls.Load())
-
 	// Otherwise through the gateway.
+	cfg.GatewayInternalToken = waitGWToken
 	status, _, err := NewWaitFetcher(cfg)(context.Background(), w)
 	require.NoError(t, err)
 	require.Equal(t, 200, status)

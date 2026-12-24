@@ -136,21 +136,22 @@ func (m *MemoryStore) FinishWaitCheck(_ context.Context, id string, outcome Wait
 	return nil
 }
 
-func (m *MemoryStore) FailWaitCheck(_ context.Context, id string, checkedAt time.Time, maxFailures int, reason string) error {
+func (m *MemoryStore) FailWaitCheck(_ context.Context, id string, checkedAt time.Time, maxFailures int, reason string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	w, ok := m.waits[id]
 	if !ok {
-		return ErrNotFound
+		return false, ErrNotFound
 	}
 	w.LastCheckAt = checkedAt.UTC()
 	w.LastCheckStatus = domain.WaitStatusFailed
 	w.FailCount++
-	if maxFailures > 0 && w.FailCount >= maxFailures {
+	if maxFailures > 0 && w.FailCount >= maxFailures && w.Enabled {
 		w.Enabled = false
 		w.DisabledReason = reason
+		return true, nil
 	}
-	return nil
+	return false, nil
 }
 
 func (m *MemoryStore) SkipWaitCheck(_ context.Context, id string, checkedAt, next time.Time) error {
@@ -163,5 +164,16 @@ func (m *MemoryStore) SkipWaitCheck(_ context.Context, id string, checkedAt, nex
 	w.LastCheckAt = checkedAt.UTC()
 	w.LastCheckStatus = domain.WaitStatusSkipped
 	w.NextCheckAt = next.UTC()
+	return nil
+}
+
+func (m *MemoryStore) ClearWaitBearer(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w, ok := m.waits[id]
+	if !ok {
+		return ErrNotFound
+	}
+	w.Bearer = ""
 	return nil
 }

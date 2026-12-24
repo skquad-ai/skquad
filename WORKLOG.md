@@ -4959,3 +4959,18 @@ D
 - Commands: web `npx tsc --noEmit`, `npx vitest run`, sonarjs eslint on the changed files. Only web changed, so the Go and agent-runtime checks are not affected.
 - Result (second push): tsc clean. 177 files and 2,552 tests pass. sonarjs eslint: no cognitive-complexity or nested-ternary findings. The 4 leftovers are already on main and are not Sonar issues: a rule missing from the local config, Next Image `priority`, a comparison in formatPerMillion, and an http URL in a test.
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 14:09 ACDT — S-459: ADR-0033 step 2 live on the k3s test cluster (Claude Code)
+- Objective: deploy 0.2.734 (#1207) and turn on toolGateway.webSearchViaGateway and waitForViaGateway, then check both tools live (Ross's request).
+- Files changed: none in this repo. Deploy by k3s-cluster c552ee6 (apiServer + toolGateway 0.2.734, settings off) and eb39fa5 (both settings on).
+- Commands: live API checks with the s457-live-check runner agent; web_search granted to it for the test and removed afterwards (grants restored to the same version tag); gateway audit lines pulled from the gateway pod.
+- Result: web_search returned 3 results; the gateway audit holds provider, query_bytes 22, query_sha256 (matches the trimmed query) and result_count 3, no query text. A wait on api.github.com matched on its first poll and woke the agent; the gateway audit shows operation wait_poll, via cp-on-behalf, the wait id, and detail {url_host, status, bytes} with no path. ArgoCD needed a manual refresh for both pushes.
+- Next: step 3 (bearer removal with resource_id on waits, refusal at creation for approval-gated resources, wake on the 5-failure disable); then step 4 (remove the direct paths and settings).
+
+## 2026-12-23 15:08 ACDT — S-459: ADR-0033 step 3, wait_for without bearers (Claude Code)
+
+- Objective: retire the `bearer` argument of `wait_for` (ADR-0033 D4) and let a wait name an API resource instead (D3); refuse resource waits that need owner approval per call; wake the agent when 5 failed checks disable a wait.
+- Files changed: control-plane `domain/waits.go` (ResourceID, ValidateWaitPath), `httpapi/wait_for.go` (bearer refused with `bearer_retired`, waitTarget checks gateway/grant/approval, bearer waits retired on their next check, failure-disable wake), `httpapi/wait_gateway.go` (resource_id sent to the gateway, no bearer fallback), `storage` (FailWaitCheck reports the disable, ClearWaitBearer, `resource_id` column), migration 0093 (column; strips wait_for bearers from old chat tool-call logs and task subagent threads); agent-runtime `builtin_tools.py` (wait_for schema and `_add`: `resource_id` replaces `bearer`); docs tool-gateway.md §6.1c, ARCHITECTURE.md, ci-offload.md, ADR-0033 D4 wording; tests in httpapi, storage (Postgres migration check) and the runtime.
+- Commands: `go vet ./...`; `go test` httpapi / storage (-p 1, local Postgres) / rest; gosec high; Helm job; runtime pytest (1014 passed); `scripts/check_internal_names.sh`.
+- Result: see the PR checks.
+- Next: Sherlock review; deploy apiServer and agentRuntime together (the runtime must not offer `bearer` to a control plane that refuses it); drop the `bearer` column in the next release; then step 4.

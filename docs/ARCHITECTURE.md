@@ -146,7 +146,7 @@ safe to run on several replicas.
 | Execution reaper | Requeues task executions whose lease lapsed because the worker died ([`execution-reaper.md`](execution-reaper.md)). |
 | Stuck-task scanner | Alerts the squad owner about tasks that are in progress but making no progress. |
 | Scheduler | Fires scheduled jobs (routines). Each run becomes a task assigned to the agent. |
-| Wait-for poller | Checks an agent's `wait_for` conditions without spending tokens, and wakes the agent once on a match or at the deadline. |
+| Wait-for poller | Checks an agent's `wait_for` conditions without spending tokens, and wakes the agent once: on a match, at the deadline, or when the wait stops (repeated failed checks, a lost grant). |
 | Chat stream hub | Receives chat stream events over `LISTEN/NOTIFY` and fans them out to open browser streams ([ADR-0031](adr/0031-streaming-chat-replies.md)). |
 | Retention | Trims old notifications and delivered outbox rows. |
 

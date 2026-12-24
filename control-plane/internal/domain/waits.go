@@ -38,8 +38,6 @@ const (
 	MaxWaitTitle = 200
 	// MaxWaitURL caps the target URL length.
 	MaxWaitURL = 2048
-	// MaxWaitBearer caps an optional bearer token.
-	MaxWaitBearer = 4096
 	// MaxDoneWhenSpec caps the serialized done-condition spec.
 	MaxDoneWhenSpec = 2048
 )
@@ -64,9 +62,12 @@ type Wait struct {
 	Title string `json:"title,omitempty"`
 	// URL is the absolute https URL fetched on each check.
 	URL string `json:"url"`
-	// Bearer is an optional bearer token sent on the request (for
-	// private APIs, e.g. GitHub check-runs). Stored server-side like a
-	// cron message is; never echoed back in listings.
+	// ResourceID, when set, names an API resource the agent holds a rest
+	// grant to: URL is then a path under the resource's base_url, and the
+	// tool gateway adds the resource's credential (ADR-0033 D3).
+	ResourceID string `json:"resource_id,omitempty"`
+	// Bearer is read only to retire waits created before ADR-0033 D4:
+	// the control plane no longer accepts or writes it. Never echoed.
 	Bearer string `json:"-"`
 	// TaskID optionally links the wait to a task the agent is working
 	// on; the outcome is also posted to that task's thread.
@@ -153,6 +154,24 @@ func ValidateWaitURL(raw string) (string, error) {
 		return "", fmt.Errorf("url must be an absolute https:// URL")
 	}
 	return u, nil
+}
+
+// ValidateWaitPath enforces the path shape of a wait on an API resource:
+// relative to the resource's base_url, starting with one "/". Traversal
+// ("..") is left to the tool gateway's rest driver, which checks the path
+// again where the fetch happens (no scheme, host or "..").
+func ValidateWaitPath(raw string) (string, error) {
+	p := strings.TrimSpace(raw)
+	if p == "" {
+		return "", fmt.Errorf("url is required")
+	}
+	if len(p) > MaxWaitURL {
+		return "", fmt.Errorf("url exceeds %d characters", MaxWaitURL)
+	}
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.Contains(p, "://") {
+		return "", fmt.Errorf("with resource_id, url must be a path under the resource, starting with /")
+	}
+	return p, nil
 }
 
 // ValidateWaitInterval bounds the check interval.
