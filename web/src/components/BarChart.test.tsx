@@ -56,6 +56,14 @@ describe("BarChart", () => {
     expect(html).toContain("2026-10-01 · Alpha: 30");
   });
 
+  it("allows fewer labels on compact plots without dropping any days", () => {
+    const model = buildStackedChart(days, [series("a", "Alpha", { "2026-10-02": 30 })], "tokens");
+    const html = renderToStaticMarkup(createElement(BarChart, { model, formatValue: identity, maxDayLabels: 2 }));
+    expect(html).toContain("30 Sep");
+    expect(html).not.toContain("2 Oct");
+    expect(html).toContain("2026-10-02 · Alpha: 30");
+  });
+
   it("S-399: fills use theme tokens, the legend shows totals, idle series are listed", () => {
     const model = buildStackedChart(days, [
       series("a", "Alpha", { "2026-10-01": 30, "2026-10-02": 10 }),

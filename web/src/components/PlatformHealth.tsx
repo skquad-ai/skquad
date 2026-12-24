@@ -4,6 +4,7 @@
 
 import Link from "next/link";
 import { EmptyState } from "./EmptyState";
+import { IconChevronDown } from "./icons";
 import { formatRelativeTime } from "../lib/format";
 import {
   errorSource,
@@ -20,27 +21,40 @@ import {
   type PlatformService,
 } from "../lib/dashboardHealth";
 
-export function NeedsAttention({ tiles, scopeNote }: { readonly tiles: readonly AttentionTile[]; readonly scopeNote: string }) {
+export function NeedsAttention({ tiles, checksIncomplete }: {
+  readonly tiles: readonly AttentionTile[];
+  readonly checksIncomplete: boolean;
+}) {
+  const active = tiles.filter((tile) => tile.count > 0);
+  // Keep the user's choice between polls, but reveal a newly flagged check.
+  const affected = active.map((tile) => tile.id).join(",");
   return (
-    <section className="dashboard-section" aria-labelledby="dashboard-attention">
-      <div className="dashboard-section-head">
-        <h2 id="dashboard-attention">Needs attention</h2>
-        <span className="dashboard-section-sub">{scopeNote}</span>
-      </div>
-      <div className="attention-grid">
-        {tiles.map((tile) => (
-          <Link
-            key={tile.id}
-            href={tile.href}
-            prefetch={false}
-            className={tile.count > 0 ? `attention-tile is-${tile.tone}` : "attention-tile"}
-            aria-label={`${tile.label}: ${tile.count}`}
-          >
-            <span className="attention-count">{tile.count}</span>
-            <span className="attention-label">{tile.label}</span>
-          </Link>
-        ))}
-      </div>
+    <section className="card dashboard-checks" aria-labelledby="dashboard-attention">
+      <details key={affected} open={active.length > 0}>
+        <summary className="dashboard-section-head">
+          <h2 id="dashboard-attention">Needs attention</h2>
+          <span className={active.length || checksIncomplete ? "checks-warning" : "checks-clear"}>
+            {active.length > 0 ? `${active.length} of ${tiles.length} checks flagged` : null}
+            {!active.length && !checksIncomplete ? "No open alerts" : null}
+            {checksIncomplete ? <span>Some checks unavailable</span> : null}
+          </span>
+          <IconChevronDown size={16} />
+        </summary>
+        <div className="attention-grid">
+          {[...active, ...tiles.filter((tile) => tile.count === 0)].map((tile) => (
+            <Link
+              key={tile.id}
+              href={tile.href}
+              prefetch={false}
+              className={tile.count > 0 ? `attention-tile is-${tile.tone}` : "attention-tile"}
+              aria-label={`${tile.label}: ${tile.count}`}
+            >
+              <span className="attention-label">{tile.label}</span>
+              <span className="attention-count">{tile.count}</span>
+            </Link>
+          ))}
+        </div>
+      </details>
     </section>
   );
 }
@@ -54,36 +68,41 @@ export function PlatformServices({
   readonly checkedAt?: string;
   readonly now: number;
 }) {
-  const summary = services.length > 0 ? servicesSummary(services) : "";
+  const issues = services.filter((svc) => svc.status !== "healthy");
+  const summary = services.length > 0 ? servicesSummary(services) : "No service status";
   const checked = checkedAt ? ` · checked ${formatRelativeTime(checkedAt)}` : "";
-  const sub = summary + checked;
   return (
-    <section className="dashboard-section" aria-labelledby="dashboard-services">
-      <div className="dashboard-section-head">
-        <h2 id="dashboard-services">Platform services</h2>
-        {sub ? <span className="dashboard-section-sub">{sub}</span> : null}
-      </div>
-      {services.length === 0 ? (
-        <EmptyState title="No service status" hint="This install does not report the status of its services." />
-      ) : (
-        <div className="table-frame">
-          <table className="data-table services-table">
-            <thead>
-              <tr>
-                <th scope="col">Service</th>
-                <th scope="col">Status</th>
-                <th scope="col">Version</th>
-                <th scope="col">Up since</th>
-              </tr>
-            </thead>
-            <tbody>
-              {services.map((svc) => (
-                <ServiceRow key={svc.id} svc={svc} now={now} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <section className="card dashboard-checks" aria-labelledby="dashboard-services">
+      <details key={issues.map((svc) => svc.id).join(",")} open={issues.length > 0}>
+        <summary className="dashboard-section-head">
+          <h2 id="dashboard-services">Platform services</h2>
+          <span className={issues.length || !services.length ? "checks-warning" : "checks-clear"}>
+            {summary}<span className="dashboard-section-sub">{checked}</span>
+          </span>
+          <IconChevronDown size={16} />
+        </summary>
+        {services.length === 0 ? (
+          <EmptyState title="This install does not report the status of its services." />
+        ) : (
+          <div className="table-frame">
+            <table className="data-table services-table">
+              <thead>
+                <tr>
+                  <th scope="col">Service</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Version</th>
+                  <th scope="col">Uptime</th>
+                </tr>
+              </thead>
+              <tbody>
+                {services.map((svc) => (
+                  <ServiceRow key={svc.id} svc={svc} now={now} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </details>
     </section>
   );
 }
@@ -105,8 +124,13 @@ function ServiceRow({ svc, now }: { readonly svc: PlatformService; readonly now:
         </span>
         {state.detail ? <span className="service-detail">{state.detail}</span> : null}
       </td>
-      <td className="mono service-version">{svc.version ? svc.version : "—"}</td>
-      <td className={uptime.recentRestart ? "service-uptime is-restarted" : "service-uptime"}>{uptime.text}</td>
+      <td className="mono service-version">
+        <span className="service-mobile-label" aria-hidden="true">Version </span>{svc.version ? svc.version : "—"}
+      </td>
+      <td className={uptime.recentRestart ? "service-uptime is-restarted" : "service-uptime"}>
+        {uptime.recentRestart ? null : <span className="service-mobile-label" aria-hidden="true">Uptime </span>}
+        {uptime.text}
+      </td>
     </tr>
   );
 }

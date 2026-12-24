@@ -1,18 +1,18 @@
 // S-189: jsdom behaviour tests for the Dashboard page. Covers the
 // loading empty state, admin vs member tiles, the header date range, the
 // two chart controls (series + metric), provider sections with their
-// empty states, and error notices for both API calls. S-431: the platform
-// health sections (Needs attention, Platform services, Storage, Recent
-// errors) replace the per-squad agent sections.
-import { render, screen } from "@testing-library/react";
+// empty states, the current squad's activity and the health checks.
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { chooseOption } from "../../test/select";
 
 const env = vi.hoisted(() => ({
   dashboard: null as Record<string, unknown> | null,
   usage: null as Record<string, unknown> | null,
   error: "",
   usageError: "",
+  healthStatus: 0,
   refresh: vi.fn(),
   usagePaths: [] as string[],
   budgets: null as Record<string, unknown> | null,
@@ -41,7 +41,7 @@ vi.mock("../../lib/useApi", () => ({
       return { data: env.dashboard, loading: !env.dashboard && !env.error, error: env.error, refresh: env.refresh };
     }
     if (path === "/dashboard/health") {
-      return { data: env.health, loading: false, error: "", refresh: env.refresh };
+      return { data: env.health, loading: false, error: env.healthStatus ? "Unavailable" : "", errorStatus: env.healthStatus, refresh: env.refresh };
     }
     if (path === "" || path === "/admin/budgets") {
       return { data: path ? env.budgets : null, loading: false, error: "", refresh: env.refresh };
@@ -120,6 +120,7 @@ beforeEach(() => {
   env.usage = usagePayload;
   env.error = "";
   env.usageError = "";
+  env.healthStatus = 0;
   env.refresh = vi.fn();
   env.usagePaths = [];
   env.budgets = null;
@@ -282,19 +283,40 @@ describe("DashboardPage chart toggles", () => {
     expect(await screen.findByText("1 – 30 Nov · 1 squad")).toBeInTheDocument();
   });
 
-  it("S-416: an admin's note counts all series", () => {
+  it("shows the same concise series count to admins", () => {
     env.dashboard = adminDashboard;
     render(<DashboardPage />);
-    expect(screen.getByText("1 – 31 Dec · all 1 squad")).toBeInTheDocument();
+    expect(screen.getByText("1 – 31 Dec · 1 squad")).toBeInTheDocument();
   });
 });
 
 describe("DashboardPage sections", () => {
-  it("S-431: the per-squad agent sections are gone (the Agents and Squads pages list them)", () => {
+  it("links one live squad and its agents, without presenting old work as current", () => {
     render(<DashboardPage />);
-    expect(screen.queryByRole("heading", { level: 2, name: "Alpha" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /coder/ })).not.toBeInTheDocument();
-    expect(screen.queryByText("Open squad →")).not.toBeInTheDocument();
+    const panel = within(screen.getByRole("region", { name: "Current activity" }));
+    expect(panel.getByRole("link", { name: "Open Alpha, 2 agents" })).toHaveAttribute("href", "/squads/sq1");
+    expect(panel.getByRole("link", { name: /coder.*Running/ })).toHaveAttribute("href", "/squads/sq1/agents/ag1");
+    expect(panel.getByText("S-102 · Fix the login bug")).toBeInTheDocument();
+    expect(panel.queryByText(/Old work/)).not.toBeInTheDocument();
+    expect(panel.getByText("Error")).toBeInTheDocument();
+  });
+
+  it("keeps the selected squad across polls and falls back if it leaves scope", async () => {
+    const alpha = memberDashboard.squads[0];
+    const beta = { id: "sq2", name: "Beta" };
+    env.dashboard = { ...memberDashboard, squads: [alpha, beta] };
+    const { rerender } = render(<DashboardPage />);
+    await chooseOption(screen.getByRole("combobox", { name: "Activity squad" }), "sq2");
+    expect(screen.getByText("No agents in this squad yet.")).toBeInTheDocument();
+    const agent = { id: "ops", squad_id: beta.id, name: "Ops", status: "busy", pending_approvals: 1 };
+    env.dashboard = { ...memberDashboard, squads: [alpha, { ...beta, agents: [agent] }] };
+    rerender(<DashboardPage />);
+    expect(screen.getByRole("link", { name: /Ops.*Waiting for approval/ })).toHaveAttribute("href", "/squads/sq2/agents/ops");
+    env.dashboard = memberDashboard;
+    rerender(<DashboardPage />);
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Agents in Alpha" })).toBeInTheDocument();
+    expect(screen.queryByText("Ops")).not.toBeInTheDocument();
   });
 
   it("S-416: AI providers are one-line cards with latency and cost", () => {
@@ -310,14 +332,14 @@ describe("DashboardPage sections", () => {
     expect(offlineTile.getAttribute("title")).toContain("Error: timeout");
   });
 
-  it("S-429: against an API without platform health, AI providers come right after the metric cards", () => {
-    render(<DashboardPage />);
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings.indexOf("AI providers")).toBe(0);
-    expect(headings.indexOf("Daily usage")).toBe(1);
-    const metrics = document.querySelector(".metric-grid, .card.metric") as HTMLElement;
-    const providers = screen.getByRole("heading", { level: 2, name: "AI providers" });
-    expect(metrics.compareDocumentPosition(providers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("only suppresses health errors for older APIs missing the endpoint", () => {
+    env.healthStatus = 404;
+    const { rerender } = render(<DashboardPage />);
+    expect(screen.queryByText(/Platform health unavailable/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Current activity", "Daily usage", "AI providers"]);
+    env.healthStatus = 503;
+    rerender(<DashboardPage />);
+    expect(screen.getByText(/Platform health unavailable/)).toBeInTheDocument();
   });
 
   it("S-399: the Resources section is gone", () => {
@@ -330,6 +352,7 @@ describe("DashboardPage sections", () => {
     env.dashboard = { scope: "member", squads: [], providers: [], resources: [] };
     render(<DashboardPage />);
     expect(screen.getByText("No providers registered")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Current activity" })).not.toBeInTheDocument();
   });
 
   it("S-399: an older control plane without range falls back to the month-to-date cost", () => {
@@ -397,7 +420,35 @@ describe("DashboardPage platform health (S-431)", () => {
     env.health = healthPayload;
     render(<DashboardPage />);
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(["Needs attention", "Platform services", "AI providers", "Storage", "Daily usage", "Recent errors"]);
+    expect(headings).toEqual(["Needs attention", "Platform services", "Current activity", "Daily usage", "AI providers", "Storage", "Recent errors"]);
+  });
+
+  it("folds healthy checks and opens them when polling finds a problem", async () => {
+    env.dashboard = { ...adminDashboard, squads: [] };
+    env.health = { ...healthPayload, attention: { access_requests: 0 }, services: [healthPayload.services[0]] };
+    const { rerender } = render(<DashboardPage />);
+    const checks = () => screen.getByText("Needs attention").closest("details");
+    const services = () => screen.getByText("Platform services").closest("details");
+    expect(checks()).not.toHaveAttribute("open");
+    expect(services()).not.toHaveAttribute("open");
+    expect(screen.getByText("Some checks unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("No open alerts")).not.toBeInTheDocument();
+    env.budgets = { users: [] };
+    rerender(<DashboardPage />);
+    expect(screen.getByText("No open alerts")).toBeInTheDocument();
+    env.health = healthPayload;
+    rerender(<DashboardPage />);
+    expect(checks()).toHaveAttribute("open");
+    expect(services()).toHaveAttribute("open");
+    expect(within(checks()!).getAllByRole("link")[0]).toHaveAccessibleName("Access requests waiting for you: 1");
+    await userEvent.click(screen.getByText("Needs attention"));
+    await userEvent.click(screen.getByText("Platform services"));
+    rerender(<DashboardPage />);
+    expect(checks()).not.toHaveAttribute("open");
+    expect(services()).not.toHaveAttribute("open");
+    env.dashboard = blockedDashboard;
+    rerender(<DashboardPage />);
+    expect(checks()).toHaveAttribute("open");
   });
 
   it("Users counts who was active in the last 15 minutes", () => {
@@ -481,7 +532,7 @@ describe("DashboardPage platform health (S-431)", () => {
     expect(screen.queryByText("Users", { selector: ".metric-label" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Undelivered messages/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Your budget is over 80% used: 0" })).not.toHaveClass("is-warn");
-    expect(screen.getByText("In your squads · each opens the list behind it")).toBeInTheDocument();
+    expect(screen.getByText("Your squads and the ones shared with you")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Platform services" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Storage" })).toBeInTheDocument();
     expect(screen.getByText("No errors in the last 24 hours.")).toBeInTheDocument();

@@ -1325,6 +1325,11 @@ html:has(.shell-menu-drawer[open]) {
     margin-top: var(--space-4);
   }
 
+  /* Keep the sticky top bar clear of the fixed hamburger button. */
+  .content-col:has(.dashboard) .topbar {
+    padding-left: calc(var(--space-7) + var(--space-4));
+  }
+  
   .rail-theme {
     display: flex;
     align-items: center;
@@ -6724,17 +6729,34 @@ a.agent-pill:hover {
   color: var(--ink-muted);
 }
 
-/* S-416: the dashboard as on the Dashboard board. Sections stack 32px
-   apart; each has a header row (h2, a muted note, controls or a link at
-   the right end). */
+/* Dashboard layout follows the content width, including beside the rail. */
 .dashboard {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
 }
 
 .dashboard > .metric-grid {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   margin-bottom: 0;
+}
+
+.dashboard .metric {
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.dashboard .metric-head {
+  flex-wrap: wrap;
+}
+
+.dashboard-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+  gap: var(--space-4);
 }
 
 .dashboard-section {
@@ -6784,40 +6806,153 @@ a.agent-pill:hover {
   color: var(--ink-muted);
 }
 
-/* S-431 (ADR-0026): platform health. Services beside AI providers and
-   Storage; one column on narrow screens. */
-.dashboard-health-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: start;
+/* Current activity shows one squad. Keep long rosters inside the card. */
+.dashboard-activity .dashboard-section-head {
+  overflow-wrap: anywhere;
 }
 
-.dashboard-health-side {
+.dashboard-agents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: calc(6 * var(--space-7));
+  overflow-y: auto;
+}
+
+.dashboard-agent {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-7);
+  font-size: var(--text-sm);
 }
 
-@media (max-width: 1100px) {
-  .dashboard-health-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.dashboard-agent .agent-tile-id > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dashboard-agent:hover strong {
+  text-decoration: underline;
+}
+
+.dashboard-agent:focus-visible {
+  outline-offset: -2px;
+}
+
+.dashboard-agent .chip {
+  flex: none;
+  padding-inline: var(--space-1);
+}
+
+.dashboard-usage {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-usage .chart-toggles {
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* Reserve the width of formatted amounts so they never cover the bars. */
+.dashboard-usage .chart-wrap {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.dashboard-usage .chart-wrap > * {
+  grid-column: 1 / -1;
+}
+
+.dashboard-usage .chart-frame {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.dashboard-usage .chart-yaxis {
+  position: relative;
+  display: grid;
+  grid-area: 1 / 1;
+  padding-right: var(--space-2);
+}
+
+.dashboard-usage .chart-y-label {
+  position: relative;
+  grid-area: 1 / 1;
+  left: auto;
+  text-align: end;
+}
+
+.dashboard-usage .chart-svg,
+.dashboard-usage .chart-wrap > .chart-xaxis {
+  grid-column: 2;
+}
+
+/* Platform health. The summary remains visible when checks are folded. */
+.dashboard-checks.card {
+  padding: 0;
+}
+
+.dashboard-checks summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  padding: var(--space-3) var(--space-4);
+  min-height: var(--space-7);
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.dashboard-checks summary::-webkit-details-marker {
+  display: none;
+}
+
+.dashboard-checks summary:hover {
+  background: var(--surface-sunken);
+}
+
+.dashboard-checks summary svg {
+  color: var(--ink-muted);
+}
+
+.dashboard-checks details[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.checks-clear {
+  color: var(--status-done);
+}
+
+.checks-warning {
+  color: var(--status-stalled);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.dashboard-checks .table-frame {
+  border-width: 1px 0 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
 /* Needs attention: one link per count. A non-zero count takes the tone
    (red for failures, amber for waiting); zero stays quiet. */
 .attention-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-3);
 }
 
 .attention-tile {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
+  justify-content: space-between;
+  align-items: center;
+  min-height: var(--space-7);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -6831,13 +6966,13 @@ a.agent-pill:hover {
 
 .attention-count {
   font-family: var(--font-mono);
-  font-size: 22px;
+  font-size: var(--text-lg);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .attention-label {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--ink-muted);
 }
 
@@ -6865,6 +7000,14 @@ a.agent-pill:hover {
 }
 
 /* Platform services table. */
+.service-mobile-label {
+  display: none;
+}
+
+.dashboard :is(.services-table, .recent-errors-table) {
+  overflow-wrap: anywhere;
+}
+
 .services-table thead th:nth-child(1) { width: 30%; }
 .services-table thead th:nth-child(2) { width: 22%; }
 .services-table thead th:nth-child(3) { width: 13%; }
@@ -7014,6 +7157,109 @@ a.agent-pill:hover {
 .recent-errors-none {
   font-size: var(--text-sm);
   color: var(--ink-muted);
+}
+
+@container (max-width: 700px) {
+  .dashboard .page-head {
+    gap: var(--space-2);
+  }
+
+  .dashboard .page-title,
+  .dashboard .metric-value,
+  .dashboard .storage-value {
+    font-size: var(--text-xl);
+  }
+
+  .dashboard .page-head-sub {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .dashboard > .metric-grid {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .dashboard .metric:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard .metric,
+  .dashboard-pair > .card {
+    padding: var(--space-3);
+  }
+
+  .dashboard .provider-tile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard .range-picker-button,
+  .dashboard-usage .segmented-btn {
+    padding-inline: var(--space-2);
+  }
+
+  .dashboard .segmented {
+    height: auto;
+  }
+
+  .dashboard :is(.range-picker-button, .range-picker-preset, .select-trigger, .segmented-btn) {
+    min-height: calc(var(--space-6) + var(--space-3));
+  }
+
+  .dashboard-checks summary {
+    grid-template-columns: 1fr auto;
+    gap: var(--space-1);
+  }
+
+  .dashboard-checks summary svg {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  /* Keep the column headings for screen readers while stacking each row. */
+  .dashboard .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .dashboard :is(.data-table, tbody) {
+    display: block;
+  }
+
+  .dashboard tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .dashboard tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+
+  .dashboard .table-frame tbody :is(td, th) {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .service-mobile-label {
+    display: inline;
+  }
+
+  .services-table tbody td:first-of-type,
+  .recent-errors-table tbody td:last-child {
+    grid-area: 1 / 2;
+    text-align: right;
+  }
+
+  .services-table :is(.service-version, .service-uptime),
+  .recent-errors-table tbody :is(td:nth-child(2), td:nth-child(3)) {
+    grid-column: 1 / -1;
+  }
 }
 
 /* S-431: the Users card's active count and the Cost card's pace. */

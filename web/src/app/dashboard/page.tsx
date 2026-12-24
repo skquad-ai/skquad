@@ -12,26 +12,16 @@
 // S-399 (UI v3): four metric cards (Users for admins, Squads, Agents with
 // running and error counts, Cost over a date range that defaults to this
 // month and covers the whole platform for admins). Every agent in scope is
-// in the usage series; the Resources section is gone (Settings → Resources
-// lists them).
+// in the usage series. Resources have their own page.
 //
-// S-416: laid out as the Dashboard board: the date range is a button in
-// the page header (no Refresh button; the data polls), the chart controls
-// are small segmented controls, each squad is its own section headed by
-// its name, an agent count and "Open squad →", and AI providers are
-// one-line cards.
-//
-// S-431 (ADR-0026): the dashboard answers "is the platform healthy, and
-// what needs attention" (GET /dashboard/health). The per-squad agent
-// sections are gone (the Agents and Squads pages list them). New: Needs
-// attention, Platform services beside AI providers and Storage, Recent
-// errors, active users on the Users card and the month's pace on the Cost
-// card. Against an API without /dashboard/health the new sections stay
-// hidden.
+// Health checks and current activity reflect the latest poll, independent
+// of the date range. An older API without /dashboard/health still shows
+// activity, usage and providers.
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { BarChart } from "../../components/BarChart";
 import { EmptyState } from "../../components/EmptyState";
+import { Loading } from "../../components/Loading";
 import { MetricTile } from "../../components/MetricTile";
 import { ProviderTilesGrid } from "../../components/ProviderTiles";
 import { NeedsAttention, PlatformServices, RecentErrors, StorageCard } from "../../components/PlatformHealth";
@@ -52,7 +42,6 @@ import {
   blockedTaskCount,
   monthPace,
   nearLimit,
-  type AttentionTile,
   type DashboardHealthPayload,
 } from "../../lib/dashboardHealth";
 import {
@@ -62,6 +51,7 @@ import {
   type DashboardPayload,
   type DashboardTotals,
 } from "../../lib/dashboard";
+import { CurrentActivity } from "./CurrentActivity";
 
 const POLL_MS = 30_000;
 
@@ -122,7 +112,7 @@ export default function DashboardPage() {
   const { data: usage, error: usageError } = useApi<DashboardUsagePayload>(`/dashboard/usage?days=30${rangeQuery}`, POLL_MS);
   // S-431: platform health. An older API answers 404: the new sections
   // stay hidden and no error shows.
-  const { data: health } = useApi<DashboardHealthPayload>("/dashboard/health", POLL_MS);
+  const { data: health, error: healthError, errorStatus: healthStatus } = useApi<DashboardHealthPayload>("/dashboard/health", POLL_MS);
   const [mode, setMode] = useState<ChartMode>("tokens");
   const [source, setSource] = useState<ChartSource>("squads");
   const totals = dashboardTotals(data);
@@ -134,7 +124,8 @@ export default function DashboardPage() {
   const providerUsage = providerUsageMap(usage?.providers);
   // S-416: the platform monthly limit under the Cost card (admins only;
   // the endpoint is platform_admin-only on the server too).
-  const { data: budgets } = useApi<AdminBudgetsPayload>(isAdmin ? "/admin/budgets" : "", POLL_MS);
+  const { data: budgets, error: budgetError } = useApi<AdminBudgetsPayload>(isAdmin ? "/admin/budgets" : "", POLL_MS);
+  const missingBudget = isAdmin && !budgets;
   const { seriesNoun, rangeLabel } = usageLabels(usage, range, source);
   // Rendered on every poll, so relative times stay current.
   // eslint-disable-next-line react-hooks/purity -- intentional: the poll re-render is what ages the times.
@@ -145,7 +136,7 @@ export default function DashboardPage() {
     agentsInError: totals.agentsError,
     health: health ?? null,
     budgetsNearLimit: budgetsNearLimit(isAdmin, budgets?.users, health?.budget),
-  });
+  }).filter((tile) => !missingBudget || tile.id !== "budget");
 
   return (
     <div className="dashboard">
@@ -162,9 +153,11 @@ export default function DashboardPage() {
       </div>
       {error ? <div className="notice error">{error}</div> : null}
       {usageError ? <div className="notice error">Usage series unavailable: {usageError}</div> : null}
+      {healthError && healthStatus !== 404 ? <div className="notice error">Platform health unavailable. {healthError}</div> : null}
+      {budgetError ? <div className="notice error">Budget check unavailable. {budgetError}</div> : null}
       {loading && !data ? (
-        <EmptyState title="Loading your dashboard…" hint="Checking services, squads, costs and providers." />
-      ) : (
+        <Loading block hint="Checking services, squads, costs and providers.">Loading your dashboard…</Loading>
+      ) : data ? (
         <>
           <MetricGrid
             totals={totals}
@@ -176,74 +169,38 @@ export default function DashboardPage() {
             health={health}
           />
 
-          <HealthTop
-            health={health}
-            isAdmin={isAdmin}
-            tiles={tiles}
-            now={now}
-            providers={<ProvidersSection providers={data?.providers} providerUsage={providerUsage} currency={currency} />}
-          />
+          {health ? (
+            <>
+              <NeedsAttention tiles={tiles} checksIncomplete={missingBudget} />
+              <PlatformServices services={health.services} checkedAt={health.checked_at} now={now} />
+            </>
+          ) : null}
 
-          {/* S-201: one chart, two controls: which series (Squads |
-              Agents) and which metric (Tokens | Cost). S-426: the
-              window is the header's date range. */}
-          <section className="dashboard-section" aria-labelledby="dashboard-usage">
-            <div className="dashboard-section-head">
-              <h2 id="dashboard-usage">Daily usage</h2>
-              <span className="dashboard-section-sub">
-                {rangeLabel} · {isAdmin ? `all ${seriesNoun}` : seriesNoun}
-              </span>
+          <div className="dashboard-pair">
+            <CurrentActivity squads={data.squads ?? []} />
+            <section className="card dashboard-section dashboard-usage" aria-labelledby="dashboard-usage">
+              <div className="dashboard-section-head">
+                <h2 id="dashboard-usage">Daily usage</h2>
+                <span className="dashboard-section-sub">{rangeLabel} · {seriesNoun}</span>
+              </div>
               <div className="chart-toggles">
                 <SourceToggle source={source} onChange={setSource} />
                 <ModeToggle mode={mode} onChange={setMode} />
               </div>
-            </div>
-            <div className="card chart-card">
-              <BarChart model={usageChart} formatValue={formatValue} />
-            </div>
-          </section>
+              {usage ? <BarChart model={usageChart} formatValue={formatValue} height={190} maxDayLabels={4} /> : null}
+              {!usage && !usageError ? <Loading>Loading usage…</Loading> : null}
+            </section>
+          </div>
+
+          <div className="dashboard-pair">
+            <ProvidersSection providers={data.providers} providerUsage={providerUsage} currency={currency} />
+            {health?.storage ? <StorageCard storage={health.storage} /> : null}
+          </div>
 
           {health ? <RecentErrors errors={health.recent_errors} showAuditLink={isAdmin} now={now} /> : null}
         </>
-      )}
+      ) : null}
     </div>
-  );
-}
-
-// HealthTop: Needs attention and the Platform services row beside AI
-// providers and Storage (S-431). Against an API without /dashboard/health
-// only the providers column remains.
-function HealthTop({
-  health,
-  isAdmin,
-  tiles,
-  now,
-  providers,
-}: {
-  readonly health: DashboardHealthPayload | null;
-  readonly isAdmin: boolean;
-  readonly tiles: readonly AttentionTile[];
-  readonly now: number;
-  readonly providers: ReactNode;
-}) {
-  if (!health) return <>{providers}</>;
-  return (
-    <>
-      <NeedsAttention
-        tiles={tiles}
-        scopeNote={isAdmin ? "Each opens the list behind it" : "In your squads · each opens the list behind it"}
-      />
-      {/* S-431: services beside AI providers and Storage, as on the
-          design board. S-429: a rejected provider key shows here at a
-          glance. */}
-      <div className="dashboard-health-grid">
-        <PlatformServices services={health.services} checkedAt={health.checked_at} now={now} />
-        <div className="dashboard-health-side">
-          {providers}
-          {health.storage ? <StorageCard storage={health.storage} /> : null}
-        </div>
-      </div>
-    </>
   );
 }
 
@@ -263,7 +220,7 @@ function ProvidersSection({
         <h2 id="dashboard-providers">AI providers</h2>
       </div>
       {(providers?.length ?? 0) === 0 ? (
-        <EmptyState title="No providers registered" hint="Register providers in Settings → AI Models." />
+        <EmptyState title="No providers registered" hint="Platform admins can register providers in AI models." />
       ) : (
         <ProviderTilesGrid providers={providers!} usageMap={providerUsage} currency={currency} />
       )}
