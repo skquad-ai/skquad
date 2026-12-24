@@ -4741,6 +4741,13 @@ D
 - Updated AppShell, the menu and breadcrumb helpers, route handlers, settings panels, resources, audit navigation, tests, globals.css, web README and web-app-ux §§2 and 3.8.
 - Ran Vitest in UTC (173 files, 2,510 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked both roles and themes, drawer keyboard behaviour, persistence and 17 route and role combinations in Playwright.
 - Moved inherited inline styles from the AI models, Users and Resources pages into the existing notice, field and resource sections of globals.css. The 102 focused tests, targeted ESLint, production build and 10 Playwright layout checks passed.
+## 2026-12-19 — Retry failed model lookups in New agent (#1120)
+
+- New agent offers an in-place retry when model loading fails. Only a successful empty list shows the grant instructions.
+- Updated `AgentForm`, its jsdom suite, the Agents, squad overview and squad agents pages, and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/components/AgentForm.jsdom.test.tsx src/app/agents/page.jsdom.test.tsx src/app/squads/[id]/page.jsdom.test.tsx` passed all 41 tests. `git diff --check` passed.
+- ESLint passed on the changed files using a separate TypeScript 6 API because the parser rejects TypeScript 7.
+
 ## 2026-12-19 — Refresh organization prompt history after saving (#1137)
 
 - Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.

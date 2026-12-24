@@ -68,6 +68,8 @@ export function AgentFormModal({
   submitLabel,
   models,
   modelsLoading,
+  modelsError,
+  onRetryModels,
   flavors,
   onSubmit,
   onClose,
@@ -75,8 +77,10 @@ export function AgentFormModal({
   readonly initial?: Partial<Agent>;
   readonly title: string;
   readonly submitLabel: string;
-  readonly models?: AIModel[];
+  readonly models?: AIModel[] | null;
   readonly modelsLoading?: boolean;
+  readonly modelsError?: string;
+  readonly onRetryModels?: () => void;
   readonly flavors?: AgentFlavor[];
   readonly onSubmit: (values: AgentFormValues) => Promise<void>;
   readonly onClose: () => void;
@@ -211,9 +215,10 @@ export function AgentFormModal({
           </output>
         ))}
         {!initial?.name ? (
-          <label className="field">
-            <span>Primary model</span>
+          <div className="field">
+            <label htmlFor="agent-form-model">Primary model</label>
             <Select
+              id="agent-form-model"
               value={aiModelId}
               onChange={setAiModelId}
               options={[
@@ -225,13 +230,21 @@ export function AgentFormModal({
               Required. The agent&apos;s access to the model is set up when it is created. You can
               change the model or add a fallback later on the agent&apos;s Configuration tab.
             </span>
-            {(models ?? []).length === 0 && !modelsLoading ? (
+            {modelsError ? (
+              <span className="field-error" role="alert">
+                Could not load AI models.{" "}
+                <button type="button" className="btn btn-sm" onClick={onRetryModels}>
+                  Retry
+                </button>
+              </span>
+            ) : null}
+            {models?.length === 0 && !modelsLoading && !modelsError ? (
               <span className="field-error" role="alert">
                 You have no granted AI models. Ask a platform admin to grant you one in Settings →
                 Users before creating an agent.
               </span>
             ) : null}
-          </label>
+          </div>
         ) : null}
         {/* S-476: durable storage is a switch row like the agent page's
             Configuration tab; the size presets appear when it is on. */}

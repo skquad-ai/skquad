@@ -108,6 +108,27 @@ describe("AgentFormModal create mode", () => {
     expect(screen.getByRole("alert")).toHaveClass("field-error");
   });
 
+  it("offers a retry after a model lookup failure and keeps the draft through recovery", async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    const props = { title: "New Agent", submitLabel: "Create", onSubmit: vi.fn(), onClose: vi.fn() };
+    const { rerender } = render(
+      <AgentFormModal {...props} models={[]} modelsError="Service unavailable" onRetryModels={retry} />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(/could not load/i);
+    expect(screen.queryByText(/no granted AI models/)).not.toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText("e.g. coder-1"), "coder-1");
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(props.onSubmit).not.toHaveBeenCalled();
+
+    rerender(<AgentFormModal {...props} models={MODELS} />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("e.g. coder-1")).toHaveValue("coder-1");
+    await chooseOption(screen.getByLabelText(/Primary model/), "m1");
+    expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
+  });
+
   it("S-476: the template picker sits on the prompt's label row", () => {
     renderCreate();
     const prompt = screen.getByLabelText("Agent prompt");

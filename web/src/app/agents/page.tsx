@@ -189,8 +189,10 @@ export default function AgentsPage() {
         <AgentFormModal
           title={`New agent in ${creatingIn.name}`}
           submitLabel="Create agent"
-          models={myModels.data ?? []}
+          models={myModels.data}
           modelsLoading={myModels.loading || (!myModels.data && !myModels.error)}
+          modelsError={myModels.error}
+          onRetryModels={myModels.refresh}
           flavors={parseAgentFlavors(flavors.data)}
           onClose={() => setCreatingIn(null)}
           onSubmit={async (values) => {
