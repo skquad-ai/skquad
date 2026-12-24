@@ -267,6 +267,9 @@ budget, and one Save for the whole tab: platform limits are written first,
 then user budgets.
 
 Cost appears only where a model or resource has pricing.
+Totals and the seven-day rate used for the monthly projection cover all
+visible squads. **My monthly budget** covers only squads the user owns.
+Its projection uses their average daily spend so far this month.
 
 ### 3.7 Audit trail
 
@@ -442,7 +445,8 @@ registered tools keep the install/delete flow.
 | Agent chat | ✅ | ✅ (own) | ✅ (`talk` grant) |
 | Agent settings, tools and grants | read-only | ✅ (own) | — |
 | Squad settings and access grants | ✅ | ✅ (own) | — |
-| Cost | ✅ (all) | ✅ (own) | — |
+| Cost management summary | ✅ (all) | ✅ (own) | ✅ (`read` grant) |
+| Squad Cost tab | ✅ (all) | ✅ (own) | — |
 | Resources | ✅ | read-only | read-only |
 | AI models and providers | ✅ | read-only | read-only |
 | Audit trail | ✅ (all) | ✅ (own squads) | — |

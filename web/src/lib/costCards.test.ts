@@ -122,11 +122,40 @@ describe("costCards", () => {
         }),
       }),
     )[2];
-    expect(budget).toMatchObject({ label: "My monthly budget", value: "$50", sub: "$30.00 left · projection is within the limit" });
+    // At the owner's month-to-date rate, $20 over 13 days projects to $47.69.
+    expect(budget).toMatchObject({
+      label: "My monthly budget",
+      value: "$50",
+      sub: "$30.00 left · projection is close to the limit",
+    });
   });
 
   it("asks an admin without a platform limit to set one", () => {
     const limit = costCards(input({ platform: { default_monthly_usd: null, max_usd: null, platform_monthly_limit_usd: null, platform_mtd_cost: 0 } }))[2];
     expect(limit).toEqual({ label: "Platform limit", value: "No limit", sub: "set one on the Budget tab" });
+  });
+
+  it("keeps shared squad spend in the totals and out of the personal budget and its projection", () => {
+    const [span, projection, limit] = costCards(
+      input({
+        isAdmin: false,
+        platform: null,
+        summary: summary({
+          scope: "personal",
+          mtd_cost: 120,
+          last7_cost: 70,
+          range: { ...december, cost: 120 },
+          budget: { user_id: "u1", monthly_budget_usd: 100, mtd_cost: 20, remaining_usd: 80, over_budget: false },
+        }),
+      }),
+    );
+    expect(span.value).toBe("$120.00");
+    expect(projection.value).toBe("$300");
+    expect(limit).toEqual({
+      label: "My monthly budget",
+      value: "$100",
+      sub: "$80.00 left · projection is within the limit",
+      meter: { pct: 20, over: false },
+    });
   });
 });
