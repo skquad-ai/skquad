@@ -106,6 +106,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Documented include semantics (workflow-syntax#matrix.include): each
+        # include object is added to EVERY existing combination, so 12
+        # components x 2 archs = 24 native build jobs.
+        arch: [amd64, arm64]
         include:
           # TG-3: api-server builds from the repo root because its go.mod
           # replaces the shared module at ../shared.
@@ -113,47 +117,39 @@ jobs:
             context: .
             dockerfile: control-plane/Dockerfile
             image: skquad-api-server
-            arch: [amd64, arm64]
           # TG-4: tool gateway also builds from repo root (same ../shared
           # replace directive in its go.mod).
           - component: tool-gateway
             context: .
             dockerfile: tool-gateway/Dockerfile
             image: skquad-tool-gateway
-            arch: [amd64, arm64]
           # MIG-7: scoped Kubernetes/gitops MCP server (self-contained
           # module — builds from the component directory).
           - component: k8s-mcp
             context: k8s-mcp
             dockerfile: k8s-mcp/Dockerfile
             image: skquad-k8s-mcp
-            arch: [amd64, arm64]
           - component: operator
             context: operator
             dockerfile: operator/Dockerfile
             image: skquad-operator
-            arch: [amd64, arm64]
           - component: agent-runtime
             context: agent-runtime
             dockerfile: agent-runtime/Dockerfile
             image: skquad-agent-runtime
-            arch: [amd64, arm64]
           - component: llm-gateway
             context: llm-gateway
             dockerfile: llm-gateway/Dockerfile
             image: skquad-llm-gateway
-            arch: [amd64, arm64]
           - component: web
             context: web
             dockerfile: web/Dockerfile
             image: skquad-web
-            arch: [amd64, arm64]
           # S-212: memory embedder (llama.cpp Vulkan + Qwen3-Embedding-0.6B).
           - component: embedder
             context: embedder
             dockerfile: embedder/Dockerfile
             image: skquad-embedder
-            arch: [amd64, arm64]
           # S-212 / ADR-0013: CUDA embedder variant for NVIDIA GPUs. The
           # Vulkan image ships only Mesa ICDs (no NVIDIA proprietary driver),
           # so on Turing+ hardware it silently falls back to CPU. The operator
@@ -164,20 +160,17 @@ jobs:
             image: skquad-embedder
             tag_suffix: -cuda
             extra_build_args: BASE_IMAGE=ghcr.io/ggml-org/llama.cpp:server-cuda-b11347
-            arch: [amd64, arm64]
           # TG-10: terminal-service (Terminal-as-a-Service quarantine zone).
           - component: terminal-service
             context: terminal-service
             dockerfile: terminal-service/Dockerfile
             image: skquad-terminal-service
-            arch: [amd64, arm64]
           # TG-6: browser-service (Playwright quarantine zone, TS app builds
           # in-image because dist/ is gitignored).
           - component: browser-service
             context: browser-service
             dockerfile: browser-service/Dockerfile
             image: skquad-browser-service
-            arch: [amd64, arm64]
           # TG-6: shared browser egress proxy (S-376). Builds from the repo root
           # because its go.mod replaces the shared module at ../shared.
           - component: browser-proxy
@@ -191,7 +184,6 @@ jobs:
             # under ghcr.io/rossbrigoli
             # (see docs/ci-cd.md). The component and source folder keep
             # their old names.
-            arch: [amd64, arm64]
 
     steps:
       - uses: actions/checkout@v7
