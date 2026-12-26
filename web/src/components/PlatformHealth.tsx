@@ -68,9 +68,9 @@ export function PlatformServices({
         {sub ? <span className="dashboard-section-sub">{sub}</span> : null}
       </div>
       {conditions.map((c) => (
-        <p key={c.id} className="notice warn" role="status">
+        <output key={c.id} className="notice warn">
           {conditionText(c)}
-        </p>
+        </output>
       ))}
       {services.length === 0 ? (
         <EmptyState title="No service status" hint="This install does not report the status of its services." />

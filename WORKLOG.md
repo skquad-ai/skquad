@@ -4991,3 +4991,11 @@ D
 - Commands: `go vet ./...`; `go test` httpapi / storage (-p 1, local Postgres) / rest; shared tests; gosec high; web `npm ci` (npm 11), vitest 177 files / 2556 tests, `tsc --noEmit`; `scripts/check_internal_names.sh`.
 - Result: see the PR checks.
 - Next: deploy apiServer and web; then 4b (chart: drop `toolGateway.webSearchViaGateway`/`waitForViaGateway` and the api-server search Secret env; domain: drop the web_fetch `allowPrivateNetwork` policy key); then 4c, at least one stable release after 4a, dropping `waits.bearer` with the retire code (review: the one step that rules out rolling back to an image that reads the column). Follow-up: web_fetch maps every gateway refusal to `fetch_failed`; give grant and approval refusals their own message, as wait_for does.
+
+## 2026-12-27 00:36 ACDT — S-515 Sonar: PlatformHealth condition notice uses role="status" (from #1220)
+- Objective: main 30ceecb3 fails the gate with 1 issue from #1220 (S-459). The issue is typescript:S6819: `web/src/components/PlatformHealth.tsx:71` uses `<p role="status">` where Sonar wants `<output>`. Behaviour unchanged.
+- Files changed: PlatformHealth.tsx. The platform condition notice (e.g. "tools need the gateway") is now `<output className="notice warn">`. `<output>` has the implicit status role, so screen readers announce it the same way, and the dashboard jsdom test still finds it with `getByRole("status")`.
+- Visual difference: the notice loses the browser's default `<p>` margins. It now sits on the section's flex gap, like the app's other `<div>` and `<output>` notices. `.notice` is `display: block`, so nothing else moves.
+- Commands: web `npx tsc --noEmit`, `npx vitest run`, sonarjs eslint on PlatformHealth.tsx. Only web changed.
+- Result: tsc clean, 177 files and 2,556 tests pass, eslint clean.
+- Next: PR, CI, review by Sherlock.
