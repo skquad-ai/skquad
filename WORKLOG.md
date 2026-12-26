@@ -4999,3 +4999,9 @@ D
 - Commands: web `npx tsc --noEmit`, `npx vitest run`, sonarjs eslint on PlatformHealth.tsx. Only web changed.
 - Result: tsc clean, 177 files and 2,556 tests pass, eslint clean.
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-27 — S-516 Images: native per-arch builds (no QEMU)
+- Objective: kill the 30–60 min emulated arm64 legs and the QEMU TCG flake surface (S-515-era SIGILLs). Repo is public → ubuntu-24.04-arm is free.
+- Design: build matrix = top-level arch dimension [amd64, arm64] × 12 component include entries (documented include-adds-to-every-combination semantics) = 24 native jobs; each pushes a per-arch staging tag <image>:<version><suffix>-<arch>. publish-manifest joins each pair via docker buildx imagetools create into all release tags (GHCR) and the Docker Hub mirror (mirror no longer rebuilds). flavor-full split the same way, runs after publish-manifest so its FROM sees the merged agent-runtime manifest. QEMU removed from the workflow entirely.
+- Commands: yaml parse OK; matrix expansion verified against docs (workflow-syntax#matrix.include).
+- Result: pending PR CI + first real Images run.
