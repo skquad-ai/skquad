@@ -10,7 +10,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -26,7 +25,6 @@ func waitGatewayConfig() *config.Config {
 	cfg := testConfig()
 	cfg.ToolGatewayURL = "http://tool-gateway.invalid"
 	cfg.GatewayInternalToken = waitGWToken
-	cfg.WaitForViaGateway = true
 	return cfg
 }
 
@@ -90,7 +88,7 @@ func TestWaitAPIResourceWaitRefusals(t *testing.T) {
 		url     string
 		code    string
 	}{
-		{"gateway off", false, `{}`, true, "/x", "resource_needs_gateway"},
+		{"no gateway", false, `{}`, true, "/x", "tool_unavailable"},
 		{"not granted", true, `{}`, false, "/x", "resource_not_granted"},
 		{"approval per call", true, `{"require_confirmation":true}`, true, "/x", "resource_needs_approval"},
 		{"approval per call on rest_call", true, `{"per_tool":{"rest_call":{"require_confirmation":true}}}`, true, "/x", "resource_needs_approval"},
@@ -100,7 +98,7 @@ func TestWaitAPIResourceWaitRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := testConfig()
+			cfg := gatewaylessConfig()
 			if tc.gateway {
 				cfg = waitGatewayConfig()
 			}
@@ -108,7 +106,11 @@ func TestWaitAPIResourceWaitRefusals(t *testing.T) {
 			resID := seedRestResource(t, store, agent.ID, tc.ceiling, tc.grant)
 			rec := doAgentRequest(t, handler, agent.ID, credential, http.MethodPost, pathWaits,
 				waitBody(map[string]any{"url": tc.url, "resource_id": resID}))
-			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			want := http.StatusBadRequest
+			if !tc.gateway {
+				want = http.StatusServiceUnavailable
+			}
+			require.Equal(t, want, rec.Code, rec.Body.String())
 			require.Contains(t, rec.Body.String(), `"`+tc.code+`"`)
 			listed, err := store.ListWaits(context.Background(), agent.ID)
 			require.NoError(t, err)
@@ -195,13 +197,25 @@ func TestWaitGatewayFetchSendsResourceID(t *testing.T) {
 	require.False(t, has)
 }
 
-// With the gateway path off, a resource wait cannot be checked: the direct
-// fetch refuses it rather than fetching the path from the control plane.
-func TestWaitDirectFetchRefusesResourceWait(t *testing.T) {
-	w := &domain.Wait{ID: "w1", AgentID: "a1", URL: "/repos/acme/app", ResourceID: "res-1"}
-	_, _, err := NewWaitFetcher(testConfig())(context.Background(), w)
-	require.Error(t, err)
-	require.True(t, strings.Contains(err.Error(), "tool gateway"), err.Error())
+// Without a gateway, a stored wait is stopped on its next check and the
+// agent is woken: nothing can poll it.
+func TestWaitTickWithoutGatewayStopsTheWait(t *testing.T) {
+	store, _, agent := waitStoreSetup(t)
+	ctx := context.Background()
+	w, err := store.CreateWait(ctx, newTestWait(t, agent, map[string]any{"contains": "x"}))
+	require.NoError(t, err)
+
+	fired, err := TickWaitsOnce(ctx, store, time.Now().UTC(), NewWaitFetcher(gatewaylessConfig()))
+	require.NoError(t, err)
+	require.Equal(t, 1, fired)
+	stored, err := store.GetWait(ctx, w.ID)
+	require.NoError(t, err)
+	require.False(t, stored.Enabled)
+	require.Contains(t, stored.DisabledReason, "tool gateway")
+	tasks, err := store.ListAgentTasks(ctx, agent.ID)
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	require.Contains(t, tasks[0].Description, "tool gateway")
 }
 
 // finishFailingStore fails FinishWaitCheck, to show that a bearer wait

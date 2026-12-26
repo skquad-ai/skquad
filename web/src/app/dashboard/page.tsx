@@ -237,7 +237,12 @@ function HealthTop({
           design board. S-429: a rejected provider key shows here at a
           glance. */}
       <div className="dashboard-health-grid">
-        <PlatformServices services={health.services} checkedAt={health.checked_at} now={now} />
+        <PlatformServices
+          services={health.services}
+          conditions={health.conditions}
+          checkedAt={health.checked_at}
+          now={now}
+        />
         <div className="dashboard-health-side">
           {providers}
           {health.storage ? <StorageCard storage={health.storage} /> : null}

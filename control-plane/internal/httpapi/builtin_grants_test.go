@@ -15,9 +15,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/skquad-ai/skquad/control-plane/internal/config"
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
-	"github.com/skquad-ai/skquad/shared/search"
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
+	"github.com/skquad-ai/skquad/shared/search"
 )
 
 func builtinGrantsPath(agentID string) string {
@@ -98,10 +99,17 @@ func newGrantsEnv(t *testing.T, providers map[string]search.Provider) grantsEnv 
 	store := storage.NewMemoryStore()
 	require.NoError(t, store.SeedSystemWeb(context.Background()))
 	return grantsEnv{
-		handler: newTestServer(testConfig(), store, serverDeps{crWriter: fw, searchProviders: providers}),
+		handler: newTestServer(grantsEnvConfig(t, providers), store, serverDeps{crWriter: fw}),
 		fw:      fw,
 		store:   store,
 	}
+}
+
+func grantsEnvConfig(t *testing.T, providers map[string]search.Provider) *config.Config {
+	t.Helper()
+	cfg := testConfig()
+	cfg.ToolGatewayURL = fakeToolGateway(t, providers)
+	return cfg
 }
 
 func hasSystemWeb(t *testing.T, store storage.Store, agentID string) bool {
@@ -380,9 +388,8 @@ func TestWebSearchNotGrantedReturns403(t *testing.T) {
 	}{})
 }
 
-// S-390 (review condition on #446): the direct web_fetch path checks the
-// agent's web_fetch grant — with WebFetchViaGateway off, this endpoint is
-// the agent's only route to the internet.
+// S-390 (review condition on #446): web_fetch checks the agent's
+// web_fetch grant in the control plane too, not only at the gateway.
 func TestWebFetchNotGrantedReturns403(t *testing.T) {
 	t.Parallel()
 	e := newGrantsEnv(t, nil)

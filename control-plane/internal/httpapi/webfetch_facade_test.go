@@ -1,9 +1,7 @@
 package httpapi
 
-// TG-3 façade tests: POST /api/v1/tools/web_fetch must keep the exact
-// runtime contract whether the fetch runs on the legacy CP path or is
-// forwarded to the tool gateway. Gateway failures surface as the CP's
-// own 502-class tool errors.
+// POST /api/v1/tools/web_fetch is forwarded to the tool gateway and keeps
+// the runtime's contract. Gateway failures surface as 502 fetch_failed.
 
 import (
 	"encoding/base64"
@@ -18,11 +16,10 @@ import (
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
 )
 
-func facadeConfigHandler(t *testing.T, gwURL string, viaGateway bool) (http.Handler, *fakeCRWriter) {
+func facadeConfigHandler(t *testing.T, gwURL string) (http.Handler, *fakeCRWriter) {
 	t.Helper()
 	cfg := testConfig()
 	cfg.ToolGatewayURL = gwURL
-	cfg.WebFetchViaGateway = viaGateway
 	fw := &fakeCRWriter{}
 	return newServer(cfg, storage.NewMemoryStore(), serverDeps{crWriter: fw}), fw
 }
@@ -57,7 +54,7 @@ func TestWebFetchFacadeHappyPathParity(t *testing.T) {
 	})
 	defer gw.Close()
 
-	handler, fw := facadeConfigHandler(t, gw.URL, true)
+	handler, fw := facadeConfigHandler(t, gw.URL)
 	agentID, token := enableWebFetch(t, handler, fw, nil)
 
 	rec := serve(handler, newAgentRequest(agentID, token, http.MethodPost, pathWebFetch,
@@ -86,7 +83,7 @@ func TestWebFetchFacadeDeniedBecomes502(t *testing.T) {
 	}))
 	defer gw.Close()
 
-	handler, fw := facadeConfigHandler(t, gw.URL, true)
+	handler, fw := facadeConfigHandler(t, gw.URL)
 	agentID, token := enableWebFetch(t, handler, fw, nil)
 
 	rec := serve(handler, newAgentRequest(agentID, token, http.MethodPost, pathWebFetch,
@@ -98,7 +95,7 @@ func TestWebFetchFacadeDeniedBecomes502(t *testing.T) {
 }
 
 func TestWebFetchFacadeGatewayDownBecomes502(t *testing.T) {
-	handler, fw := facadeConfigHandler(t, "http://127.0.0.1:1", true)
+	handler, fw := facadeConfigHandler(t, "http://127.0.0.1:1")
 	agentID, token := enableWebFetch(t, handler, fw, nil)
 
 	rec := serve(handler, newAgentRequest(agentID, token, http.MethodPost, pathWebFetch,
@@ -107,61 +104,17 @@ func TestWebFetchFacadeGatewayDownBecomes502(t *testing.T) {
 	require.Contains(t, rec.Body.String(), "fetch_failed")
 }
 
-func TestWebFetchFacadeFlagOffUsesLegacyPath(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("legacy-path"))
-	}))
-	defer upstream.Close()
-
-	// Flag off → legacy CP-side guarded fetch (allowPrivate for the
-	// loopback upstream), exactly as before TG-3.
-	handler, fw := facadeConfigHandler(t, "http://127.0.0.1:1", false)
-	agentID, token := enableWebFetch(t, handler, fw, map[string]any{"allowPrivateNetwork": true})
-
-	rec := serve(handler, newAgentRequest(agentID, token, http.MethodPost, pathWebFetch,
-		map[string]any{"url": upstream.URL}))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	var out map[string]any
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
-	body, _ := base64.StdEncoding.DecodeString(out["bodyB64"].(string))
-	require.Equal(t, "legacy-path", string(body))
-}
-
-func TestWebFetchFacadeEmptyURLMeansLegacy(t *testing.T) {
-	// ToolGatewayURL empty (default) even with the flag on → legacy path.
-	// Proven by the loopback upstream succeeding under allowPrivate.
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("empty-url-legacy"))
-	}))
-	defer upstream.Close()
-
-	cfg := testConfig()
-	require.Empty(t, cfg.ToolGatewayURL, "test default must be empty")
-	cfg.WebFetchViaGateway = true // flag on, no URL → legacy fallback
-	fw := &fakeCRWriter{}
-	handler := newServer(cfg, storage.NewMemoryStore(), serverDeps{crWriter: fw})
-
-	agentID, token := enableWebFetch(t, handler, fw, map[string]any{"allowPrivateNetwork": true})
-	rec := serve(handler, newAgentRequest(agentID, token, http.MethodPost, pathWebFetch,
-		map[string]any{"url": upstream.URL}))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-}
-
-func TestConfigGatewayDefaults(t *testing.T) {
+func TestConfigGatewayURL(t *testing.T) {
 	t.Setenv("SKQUAD_ADDR", ":0")
 	t.Setenv("SKQUAD_AUTH_MODE", "dev") // required since S-361
 	cfg, err := config.Load()
 	require.NoError(t, err)
-	require.True(t, cfg.WebFetchViaGateway, "gateway path must be the default")
-	require.Empty(t, cfg.ToolGatewayURL, "no gateway URL by default (legacy fallback)")
+	require.Empty(t, cfg.ToolGatewayURL, "no gateway URL by default")
 
-	t.Setenv("SKQUAD_TOOL_GATEWAY_URL", "http://tool-gateway.skquad-system.svc.cluster.local:8080/")
-	t.Setenv("SKQUAD_WEBFETCH_VIA_GATEWAY", "false")
+	t.Setenv("SKQUAD_TOOL_GATEWAY_URL", " http://tool-gateway.skquad-system.svc.cluster.local:8080/ ")
 	cfg, err = config.Load()
 	require.NoError(t, err)
 	require.Equal(t, "http://tool-gateway.skquad-system.svc.cluster.local:8080", cfg.ToolGatewayURL)
-	require.False(t, cfg.WebFetchViaGateway)
 }
 
 func keysOf(m map[string]any) []string {

@@ -61,8 +61,8 @@ const TOOL_LABELS: Record<BuiltinToolName, string> = {
 
 const TOOL_HINTS: Record<BuiltinToolName, string> = {
   exec: "Runs inside the agent's own sandbox. Denied patterns are regexes matched against the full command before execution.",
-  web_fetch: "GET only, ≤3 redirects with an SSRF re-check per hop. Private-network targets stay blocked unless explicitly allowed.",
-  web_search: "Provider API keys live only in the control plane; agents call the search proxy and never see credentials.",
+  web_fetch: "Runs through the tool gateway: GET only, ≤3 redirects with an SSRF re-check per hop, private-network targets blocked.",
+  web_search: "Runs through the tool gateway, which holds the provider API keys; agents never see credentials.",
   send_message: "Queued through the control plane: same-squad always allowed, cross-squad needs an access grant. Reply threads are capped at 12 messages per correlation chain (S-164).",
   // S-232: the four built-ins that were missing from this page.
   send_inbox: "Delivers content a human asked you to send as an agent_message into your own squad owner's inbox. Capped body; no cross-squad reach.",
@@ -363,19 +363,6 @@ export function ToolCard({
           </>
         ) : null}
       </div>
-
-      {tool.name === "web_fetch" ? (
-        <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <input
-            type="checkbox"
-            checked={form.allowPrivateNetwork}
-            disabled={busy}
-            onChange={(e) => setField("allowPrivateNetwork", e.target.checked)}
-            aria-label="Allow private network targets"
-          />
-          <span>Allow private network (SSRF guard off for RFC1918/CGNAT/link-local)</span>
-        </label>
-      ) : null}
 
       {tool.name === "exec" ? (
         <>

@@ -235,7 +235,7 @@ func waitAPISetup(t *testing.T, squadName string) (http.Handler, *storage.Memory
 	t.Helper()
 	crWriter := &fakeCRWriter{}
 	store := storage.NewMemoryStore()
-	handler := NewWithCRWriter(testConfig(), store, crWriter)
+	handler := NewWithCRWriter(waitGatewayConfig(), store, crWriter)
 	var squad domain.Squad
 	doJSON(t, handler, http.MethodPost, pathSquads, map[string]any{"name": squadName}, http.StatusCreated, &squad)
 	var agent domain.Agent
@@ -329,7 +329,7 @@ func TestWaitAPIMaxActiveWaits(t *testing.T) {
 func TestWaitAPIAuthzCrossAgentDenied(t *testing.T) {
 	crWriter := &fakeCRWriter{}
 	store := storage.NewMemoryStore()
-	handler := NewWithCRWriter(testConfig(), store, crWriter)
+	handler := NewWithCRWriter(waitGatewayConfig(), store, crWriter)
 	var squad domain.Squad
 	doJSON(t, handler, http.MethodPost, pathSquads, map[string]any{"name": "wait-authz"}, http.StatusCreated, &squad)
 	mkAgent := func(name string) (domain.Agent, string) {

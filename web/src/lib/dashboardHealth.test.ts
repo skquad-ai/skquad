@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   attentionTiles,
+  conditionText,
   blockedTaskCount,
   errorSource,
   errorText,
@@ -115,5 +116,21 @@ describe("attentionTiles", () => {
   it("counts blocked tasks across squads", () => {
     expect(blockedTaskCount([{ task_counts: { blocked: 2, todo: 1 } }, { task_counts: {} }, {}])).toBe(2);
     expect(blockedTaskCount(undefined)).toBe(0);
+  });
+});
+
+describe("conditionText", () => {
+  it("names the tools a missing tool gateway turns off, in plain words", () => {
+    expect(conditionText({ id: "tools_need_gateway", status: "degraded", tools: ["wait_for"] })).toBe(
+      "The agent tool wait for is unavailable: it runs through the tool gateway, which this platform does not have configured.",
+    );
+    expect(conditionText({ id: "tools_need_gateway", status: "degraded", tools: ["web_fetch", "web_search"] })).toMatch(
+      /^The agent tools web fetch and web search are unavailable: they run/,
+    );
+    expect(conditionText({ id: "tools_need_gateway", status: "degraded" })).toMatch(/^Some agent tools are unavailable/);
+  });
+
+  it("shows an unknown condition by its id", () => {
+    expect(conditionText({ id: "something_new", status: "degraded" })).toBe("Platform condition: something_new (degraded).");
   });
 });

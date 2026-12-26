@@ -181,14 +181,14 @@ func (s *Server) listAgentEffectiveTools(w http.ResponseWriter, r *http.Request)
 // builtinToolContext holds what decides each built-in tool's availability
 // for one agent.
 type builtinToolContext struct {
-	agentID       string
-	squad         *domain.Squad
-	facts         agentGrantFacts
-	granted       map[string]bool
-	enabled       map[string]bool
-	gateway       bool
-	webViaGateway bool
-	embeddings    bool
+	agentID      string
+	squad        *domain.Squad
+	facts        agentGrantFacts
+	granted      map[string]bool
+	enabled      map[string]bool
+	gateway      bool
+	gatewayReady map[string]bool
+	embeddings   bool
 }
 
 func (s *Server) builtinToolContextFor(r *http.Request, agent *domain.Agent) (builtinToolContext, error) {
@@ -218,7 +218,10 @@ func (s *Server) builtinToolContextFor(r *http.Request, agent *domain.Agent) (bu
 		tc.enabled[t.Name] = t.Enabled
 	}
 	tc.gateway = s.cfg != nil && s.cfg.ToolGatewayURL != ""
-	tc.webViaGateway = tc.gateway && s.cfg.WebFetchViaGateway
+	tc.gatewayReady = map[string]bool{}
+	for _, name := range gatewayOnlyTools {
+		tc.gatewayReady[name] = gatewayToolReady(s.cfg, name)
+	}
 	tc.embeddings = s.cfg != nil && s.cfg.MemoryEmbeddingsEnabled
 	return tc, nil
 }
@@ -256,9 +259,7 @@ func (tc builtinToolContext) requiredGrantType(name string) string {
 	case domain.BuiltinToolBrowser:
 		return string(domain.ResMCP)
 	case domain.BuiltinToolWebFetch:
-		if tc.webViaGateway {
-			return string(domain.ResWeb)
-		}
+		return string(domain.ResWeb)
 	}
 	return ""
 }
@@ -274,8 +275,11 @@ func (tc builtinToolContext) blockedReason(name string) string {
 		if !tc.gateway {
 			return toolReasonGatewayNotConfigured
 		}
-	case domain.BuiltinToolWebFetch:
-		if tc.webViaGateway && !tc.facts.web {
+	case domain.BuiltinToolWebFetch, domain.BuiltinToolWebSearch, domain.BuiltinToolWaitFor:
+		if !tc.gatewayReady[name] {
+			return toolReasonGatewayNotConfigured
+		}
+		if name == domain.BuiltinToolWebFetch && !tc.facts.web {
 			return toolReasonNeedsWebGrant
 		}
 	case domain.BuiltinToolBoardApprove:

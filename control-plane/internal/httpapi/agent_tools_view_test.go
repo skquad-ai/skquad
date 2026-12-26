@@ -29,7 +29,6 @@ func newToolsViewEnv(t *testing.T, gatewayURL string, opts ...func(*config.Confi
 	cfg := testConfig()
 	cfg.AuthMode = config.AuthOIDC
 	cfg.ToolGatewayURL = gatewayURL
-	cfg.WebFetchViaGateway = true
 	cfg.OIDCAdminGroups = []string{platformAdminGroup}
 	for _, opt := range opts {
 		opt(cfg)

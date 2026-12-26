@@ -129,21 +129,12 @@ type Config struct {
 	// section.
 	PlatformServices []PlatformService
 
-	// TG-3: governed egress gateway façade. When WebFetchViaGateway is
-	// true AND ToolGatewayURL is set, POST /api/v1/tools/web_fetch is
-	// forwarded to the tool gateway (/v1/web/fetch) with the agent's
-	// credential headers passed through; the runtime contract is
-	// unchanged. Empty ToolGatewayURL (default) keeps the legacy CP-side
-	// fetch path — a safe rollback for deployments without a gateway.
-	ToolGatewayURL     string // SKQUAD_TOOL_GATEWAY_URL, e.g. http://tool-gateway.skquad-system.svc.cluster.local:8080
-	WebFetchViaGateway bool   // SKQUAD_WEBFETCH_VIA_GATEWAY, default true
-
-	// ADR-0033 step 2: web_search and the wait_for polls go through the
-	// tool gateway when these are true and ToolGatewayURL is set (the
-	// polls also need GatewayInternalToken). Both default to false; the
-	// chart turns them on after the gateway rollout is verified.
-	WebSearchViaGateway bool // SKQUAD_WEBSEARCH_VIA_GATEWAY, default false
-	WaitForViaGateway   bool // SKQUAD_WAITFOR_VIA_GATEWAY, default false
+	// ToolGatewayURL is the tool gateway. web_fetch and web_search are
+	// forwarded to it with the agent's credential headers; the wait_for
+	// polls use its on-behalf route with GatewayInternalToken
+	// (ADR-0033). Empty (an install without a gateway): those three
+	// tools are unavailable and platform health says so.
+	ToolGatewayURL string // SKQUAD_TOOL_GATEWAY_URL, e.g. http://tool-gateway.skquad-system.svc.cluster.local:8080
 
 	// TG-5 slice B2a: CP→gateway trusted-internal shared secret used for
 	// the reverse (control-plane-initiated) direction, e.g. MCP tool
@@ -173,13 +164,6 @@ type Config struct {
 	// exact ServiceAccount username to its role (no wildcards).
 	InternalAudience      string            // SKQUAD_INTERNAL_AUDIENCE
 	InternalWorkloadRoles map[string]string // SKQUAD_INTERNAL_WORKLOAD_ROLES ("username=role,...")
-
-	// Built-in web_search providers (BT-2, ADR-0012 §3). SECRETS: they
-	// must come from a SealedSecret on the control-plane deployment and
-	// never cross to the agent runtime. Empty key = provider unavailable
-	// (selected provider without a key → 502 at request time).
-	SearchBraveAPIKey      string // SKQUAD_SEARCH_BRAVE_API_KEY - SECRET
-	SearchPerplexityAPIKey string // SKQUAD_SEARCH_PERPLEXITY_API_KEY - SECRET
 
 	// Memory
 	MemoryEmbeddingsEnabled bool   // semantic memory retrieval uses embeddings only when true
@@ -347,13 +331,8 @@ func load(checkAuth bool) (*Config, error) {
 		LLMGatewayDeployment:      envOr("SKQUAD_LLM_GATEWAY_DEPLOYMENT", "skquad-llm-gateway"),
 		PlatformServices:          parsePlatformServices(os.Getenv("SKQUAD_PLATFORM_SERVICES")),
 		ToolGatewayURL:            strings.TrimRight(strings.TrimSpace(os.Getenv("SKQUAD_TOOL_GATEWAY_URL")), "/"),
-		WebFetchViaGateway:        envBool("SKQUAD_WEBFETCH_VIA_GATEWAY", true),
-		WebSearchViaGateway:       envBool("SKQUAD_WEBSEARCH_VIA_GATEWAY", false),
-		WaitForViaGateway:         envBool("SKQUAD_WAITFOR_VIA_GATEWAY", false),
 		GatewayInternalToken:      strings.TrimSpace(os.Getenv("SKQUAD_GATEWAY_INTERNAL_TOKEN")),
 		DriftIngestToken:          strings.TrimSpace(os.Getenv("SKQUAD_DRIFT_INGEST_TOKEN")),
-		SearchBraveAPIKey:         strings.TrimSpace(os.Getenv("SKQUAD_SEARCH_BRAVE_API_KEY")),
-		SearchPerplexityAPIKey:    strings.TrimSpace(os.Getenv("SKQUAD_SEARCH_PERPLEXITY_API_KEY")),
 		MemoryEmbeddingsEnabled:   envBool("SKQUAD_MEMORY_EMBEDDINGS_ENABLED", false),
 		MemoryEmbeddingModel:      os.Getenv("SKQUAD_MEMORY_EMBEDDING_MODEL"),
 		MemoryEmbedderURL:         os.Getenv("SKQUAD_MEMORY_EMBEDDER_URL"),

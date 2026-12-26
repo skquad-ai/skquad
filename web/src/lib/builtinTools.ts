@@ -116,7 +116,6 @@ export type ToolFormValues = {
   approvalWaitSeconds: string;
   // web_fetch only
   maxBytes: string;
-  allowPrivateNetwork: boolean;
   // web_search only
   provider: string;
   maxResults: string;
@@ -204,7 +203,6 @@ export function emptyToolForm(name: BuiltinToolName): ToolFormValues {
     minTier: "",
     approvalWaitSeconds: "",
     maxBytes: String(WEB_FETCH_DEFAULTS.maxBytes),
-    allowPrivateNetwork: false,
     provider: WEB_SEARCH_DEFAULTS.provider,
     maxResults: String(WEB_SEARCH_DEFAULTS.maxResults),
     maxMessageChars: String(SEND_MESSAGE_DEFAULTS.maxMessageChars),
@@ -233,7 +231,6 @@ export function formFromTool(tool: BuiltinTool): ToolFormValues {
   }
   if (tool.name === "web_fetch") {
     base.maxBytes = num(policy.maxBytes, base.maxBytes);
-    base.allowPrivateNetwork = !!policy.allowPrivateNetwork;
   }
   if (tool.name === "web_search") {
     base.maxResults = num(policy.maxResults, base.maxResults);
@@ -292,7 +289,6 @@ export function buildToolPolicy(name: BuiltinToolName, form: ToolFormValues): Re
     return {
       timeoutSeconds: timeout,
       maxBytes: Number(form.maxBytes),
-      allowPrivateNetwork: form.allowPrivateNetwork,
     };
   }
   if (name === "send_message" || name === "send_inbox" || name === "notify_owner") {

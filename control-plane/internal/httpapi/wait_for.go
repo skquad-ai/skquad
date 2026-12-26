@@ -22,9 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -62,92 +60,10 @@ const (
 // *waitPollRefusedError (the tool gateway path, ADR-0033 D3).
 type waitFetcher func(ctx context.Context, w *domain.Wait) (int, []byte, error)
 
-// newGuardedFetcher builds the production fetcher: HTTPS-only client
-// whose dial step rejects any non-public address.
-// guardedDial resolves the host and rejects any non-public address
-// before a connection is attempted (SSRF posture, extracted from
-// newGuardedFetcher for readability / S3776).
-func guardedDial(ctx context.Context, dialer *net.Dialer, network, addr string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return nil, err
-	}
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return nil, fmt.Errorf("resolve %s: %w", host, err)
-	}
-	if len(ips) == 0 {
-		return nil, fmt.Errorf("resolve %s: no addresses", host)
-	}
-	for _, ip := range ips {
-		if !isPublicUnicast(ip.IP) {
-			return nil, fmt.Errorf("%s resolves to a non-public address", host)
-		}
-	}
-	return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
-}
-
-// fetchGuarded performs one GET with the guarded client and returns the
-// status plus a size-capped body.
-func fetchGuarded(client *http.Client, ctx context.Context, url, bearer string) (int, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return 0, nil, err
-	}
-	if bearer != "" {
-		req.Header.Set("Authorization", "Bearer "+bearer)
-	}
-	req.Header.Set("Accept", "application/json, text/plain, */*")
-	resp, err := client.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, waitMaxBodyBytes))
-	if err != nil {
-		return resp.StatusCode, nil, err
-	}
-	return resp.StatusCode, body, nil
-}
-
-func newGuardedFetcher() waitFetcher {
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	client := &http.Client{
-		Timeout: waitFetchTimeout,
-		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				return guardedDial(ctx, dialer, network, addr)
-			},
-		},
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	return func(ctx context.Context, w *domain.Wait) (int, []byte, error) {
-		if w.ResourceID != "" {
-			// Only the tool gateway holds the resource's credential.
-			return 0, nil, errors.New("this wait names an API resource, which only the tool gateway can check (SKQUAD_WAITFOR_VIA_GATEWAY is off)")
-		}
-		return fetchGuarded(client, ctx, w.URL, "")
-	}
-}
-
-// isPublicUnicast is the SSRF line: loopback, private (RFC1918/4193),
-// link-local (incl. cloud metadata 169.254.169.254), multicast and
-// unspecified addresses are all rejected.
-func isPublicUnicast(ip net.IP) bool {
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsUnspecified()
-}
-
-// RunWaitPoller loops until ctx is cancelled, sweeping due waits every
-// interval. Same survival posture as the cron scheduler: sweep
-// failures are logged, never fatal. Safe on every replica: the claim
-// is atomic.
-func RunWaitPoller(ctx context.Context, store Store, interval time.Duration) {
-	RunWaitPollerWithFetcher(ctx, store, interval, newGuardedFetcher())
-}
-
-// RunWaitPollerWithFetcher is the testable seam (fetcher injection).
+// RunWaitPollerWithFetcher loops until ctx is cancelled, sweeping due
+// waits every interval with fetch (NewWaitFetcher in production; tests
+// inject their own). Sweep failures are logged, never fatal. Safe on
+// every replica: the claim is atomic.
 func RunWaitPollerWithFetcher(ctx context.Context, store Store, interval time.Duration, fetch waitFetcher) {
 	if interval <= 0 {
 		interval = DefaultWaitPollTick
@@ -412,6 +328,10 @@ func (s *Server) createWait(w http.ResponseWriter, r *http.Request) {
 	if !s.waitForToolEnabled(w, r) {
 		return
 	}
+	if !gatewayToolReady(s.cfg, domain.BuiltinToolWaitFor) {
+		writeToolNeedsGateway(w, domain.BuiltinToolWaitFor)
+		return
+	}
 	if strings.TrimSpace(req.Bearer) != "" {
 		writeError(w, http.StatusBadRequest, "bearer_retired",
 			"wait_for no longer takes a bearer: to watch a private API, set resource_id to an API resource you hold a grant to, and url to a path under it")
@@ -490,9 +410,6 @@ func (s *Server) waitTarget(r *http.Request, agentID, rawURL, resourceID string)
 	path, err := domain.ValidateWaitPath(rawURL)
 	if err != nil {
 		return "", http.StatusBadRequest, "invalid_url", err.Error()
-	}
-	if !waitsViaGateway(s.cfg) {
-		return "", http.StatusBadRequest, "resource_needs_gateway", "waits on an API resource run through the tool gateway, which is not in use for wait_for on this platform"
 	}
 	perm, resource, err := s.activeGrantFor(r.Context(), agentID, resourceID)
 	if err != nil && !errors.Is(err, errGrantNotHeld) {

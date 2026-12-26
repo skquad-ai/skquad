@@ -145,7 +145,7 @@ func cleanText(s string) string {
 // --- Brave ------------------------------------------------------------
 
 // Brave calls the official JSON API; the subscription key is supplied
-// from the control-plane secret SKQUAD_SEARCH_BRAVE_API_KEY.
+// from the tool gateway's secret SKQUAD_SEARCH_BRAVE_API_KEY.
 type Brave struct {
 	HTTPClient *http.Client
 	APIKey     string

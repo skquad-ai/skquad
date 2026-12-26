@@ -1,12 +1,10 @@
-// ADR-0033 step 2: web_search through the tool gateway.
+// ADR-0033: web_search through the tool gateway.
 //
-// With SKQUAD_WEBSEARCH_VIA_GATEWAY on, a validated web_search is
-// forwarded to POST {gateway}/v1/web/search with the agent's credential
-// headers passed through, as web_fetch is. The gateway checks the
-// agent's derived search grant, runs the provider and audits the call
-// without the query text. The runtime contract is unchanged:
-// {"results": [...]} or the same error codes as the control plane's own
-// path.
+// A validated web_search is forwarded to POST {gateway}/v1/web/search
+// with the agent's credential headers passed through, as web_fetch is.
+// The gateway checks the agent's derived search grant, holds the provider
+// keys, runs the provider and audits the call without the query text.
+// The runtime gets {"results": [...]} or one of the web_search errors.
 package httpapi
 
 import (

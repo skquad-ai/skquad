@@ -36,7 +36,6 @@ import (
 	"github.com/skquad-ai/skquad/control-plane/internal/kube"
 	"github.com/skquad-ai/skquad/control-plane/internal/metrics"
 	"github.com/skquad-ai/skquad/control-plane/internal/promptcompo"
-	"github.com/skquad-ai/skquad/shared/search"
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
 	"github.com/skquad-ai/skquad/shared/mcppolicy"
 )
@@ -166,11 +165,6 @@ type Server struct {
 	// default). WP2's composePromptForAgent passes it as the composer's
 	// platformOverride argument (see platform_prompt.go).
 	platformPrompt string
-	// searchProviders backs the BT-2 web_search proxy (ADR-0012 §3).
-	// Built at startup from control-plane secrets; keyed by provider name
-	// (duckduckgo is always present — keyless). A provider whose API key
-	// is unset is absent, which the proxy maps to 502.
-	searchProviders map[string]search.Provider
 	// providerKeys is the S-155 Secret backend for pasted provider API
 	// keys. Built at startup when K8s connection config is present;
 	// nil elsewhere (dev without a cluster). Creating/updating a provider
@@ -387,14 +381,6 @@ func NewWithGrantLinter(cfg *config.Config, store Store, oidcAuth OIDCAuthentica
 	return newServer(cfg, store, serverDeps{oidcAuth: oidcAuth, grantLinter: linter})
 }
 
-// NewWithSearchProviders returns an HTTP handler whose web_search proxy
-// uses the given providers (BT-2). A nil map builds the production set
-// from config secrets (duckduckgo always; brave/perplexity only when
-// their API keys are set). Tests inject stub providers here.
-func NewWithSearchProviders(cfg *config.Config, store Store, providers map[string]search.Provider) http.Handler {
-	return newServer(cfg, store, serverDeps{searchProviders: providers})
-}
-
 // NewWithProviderKeyStore returns an HTTP handler whose pasted provider
 // API keys are stored through the given Secret store (S-155). Tests use
 // this to inject a fake; production builds the store from config inside
@@ -431,7 +417,6 @@ func NewWithAgentResourcesWriter(cfg *config.Config, store Store, oidcAuth OIDCA
 type serverDeps struct {
 	oidcAuth           OIDCAuthenticator
 	crWriter           CRWriter
-	searchProviders    map[string]search.Provider
 	providerKeys       ProviderKeyStore
 	resourceSecrets    ResourceSecretStore
 	restarter          PodRestarter
@@ -697,11 +682,6 @@ func buildServer(cfg *config.Config, store Store, deps serverDeps) *Server {
 	// S-212: embeddings client for memory RAG. Built only when the
 	// feature is enabled with a model and a reachable gateway config.
 	s.embeddings = buildMemoryEmbeddings(cfg)
-	searchProviders := deps.searchProviders
-	if searchProviders == nil {
-		searchProviders = defaultSearchProviders(cfg)
-	}
-	s.searchProviders = searchProviders
 	// S-212 test seam: an injected embeddings client wins over the
 	// config-built one (mirrors the providerKeys/restarter pattern).
 	if deps.injectedEmbeddings != nil {
@@ -8473,27 +8453,6 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
-}
-
-// defaultSearchProviders builds the production provider set from
-// control-plane secrets (BT-2, ADR-0012 §3): duckduckgo is always
-// available (keyless); brave/perplexity are registered only when their
-// API key is present. A selected-but-absent provider maps to 502 at
-// request time — keys never leave this process.
-func defaultSearchProviders(cfg *config.Config) map[string]search.Provider {
-	providers := map[string]search.Provider{
-		"duckduckgo": search.NewDuckDuckGo(&http.Client{Timeout: 30 * time.Second}),
-	}
-	if cfg == nil {
-		return providers
-	}
-	if cfg.SearchBraveAPIKey != "" {
-		providers["brave"] = search.NewBrave(&http.Client{Timeout: 30 * time.Second}, cfg.SearchBraveAPIKey)
-	}
-	if cfg.SearchPerplexityAPIKey != "" {
-		providers["perplexity"] = search.NewPerplexity(&http.Client{Timeout: 60 * time.Second}, cfg.SearchPerplexityAPIKey)
-	}
-	return providers
 }
 
 func generatedCredentialRef(namespace, agentID string) string {

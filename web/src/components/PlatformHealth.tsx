@@ -6,6 +6,7 @@ import Link from "next/link";
 import { EmptyState } from "./EmptyState";
 import { formatRelativeTime } from "../lib/format";
 import {
+  conditionText,
   errorSource,
   errorText,
   errorWhere,
@@ -17,6 +18,7 @@ import {
   servicesSummary,
   type AttentionTile,
   type DashboardHealthPayload,
+  type PlatformCondition,
   type PlatformService,
 } from "../lib/dashboardHealth";
 
@@ -47,10 +49,12 @@ export function NeedsAttention({ tiles, scopeNote }: { readonly tiles: readonly 
 
 export function PlatformServices({
   services,
+  conditions = [],
   checkedAt,
   now,
 }: {
   readonly services: readonly PlatformService[];
+  readonly conditions?: readonly PlatformCondition[];
   readonly checkedAt?: string;
   readonly now: number;
 }) {
@@ -63,6 +67,11 @@ export function PlatformServices({
         <h2 id="dashboard-services">Platform services</h2>
         {sub ? <span className="dashboard-section-sub">{sub}</span> : null}
       </div>
+      {conditions.map((c) => (
+        <p key={c.id} className="notice warn" role="status">
+          {conditionText(c)}
+        </p>
+      ))}
       {services.length === 0 ? (
         <EmptyState title="No service status" hint="This install does not report the status of its services." />
       ) : (

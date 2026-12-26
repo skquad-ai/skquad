@@ -1,6 +1,5 @@
-// ADR-0033 step 2: wait_for polls through the tool gateway.
-//
-// With SKQUAD_WAITFOR_VIA_GATEWAY on, each poll is one call to
+// ADR-0033: wait_for polls run only through the tool gateway. Each poll
+// is one call to
 //
 //	POST {SKQUAD_TOOL_GATEWAY_URL}/internal/v1/web/fetch-on-behalf
 //	X-Skquad-Internal-Token: <SKQUAD_GATEWAY_INTERNAL_TOKEN>
@@ -16,6 +15,9 @@
 //	                                     agent with the reason
 //	anything else                        failure: counts toward
 //	                                     maxWaitFailures in a row
+//
+// Without the gateway URL and internal token every poll is refused
+// (tool_unavailable): the wait stops and the agent is woken.
 //
 // A wait on an API resource sends its resource_id too; the gateway's rest
 // driver adds the resource's credential. Waits that still hold a bearer
@@ -50,8 +52,11 @@ func (e *waitPollRefusedError) Error() string { return "wait poll refused: " + e
 
 // reason is the disabled_reason and the agent's note.
 func (e *waitPollRefusedError) reason() string {
-	if e.code == "confirmation_required" {
+	switch e.code {
+	case "confirmation_required":
 		return "stopped: the API resource needs owner approval for each call, so it cannot be checked on a schedule"
+	case "tool_unavailable":
+		return "stopped: wait_for runs through the tool gateway, which this platform does not have configured"
 	}
 	return "stopped: wait_for is no longer granted to this agent, or the tool is turned off"
 }
@@ -172,25 +177,16 @@ func gatewayPollError(status int, raw []byte) error {
 	return fmt.Errorf("tool gateway refused the check: HTTP %d %s", status, code)
 }
 
-// NewWaitFetcher picks the poll path from the configuration: through the
-// tool gateway when SKQUAD_WAITFOR_VIA_GATEWAY is on and the gateway URL
-// and internal token are set, otherwise the control plane's own guarded
-// fetch.
+// NewWaitFetcher is the poll path: the tool gateway's on-behalf route.
+// The control plane fetches nothing itself (ADR-0033). Without the
+// gateway URL and internal token every check is refused, which stops the
+// wait and wakes the agent; new waits are refused at creation.
 func NewWaitFetcher(cfg *config.Config) waitFetcher {
-	direct := newGuardedFetcher()
-	if cfg == nil || !cfg.WaitForViaGateway {
-		return direct
-	}
-	if !waitsViaGateway(cfg) {
-		slog.Warn("SKQUAD_WAITFOR_VIA_GATEWAY is on but the tool gateway URL or internal token is missing; wait_for polls stay in the control plane")
-		return direct
+	if !gatewayToolReady(cfg, domain.BuiltinToolWaitFor) {
+		slog.Warn("the tool gateway URL or internal token is missing; wait_for is unavailable")
+		return func(context.Context, *domain.Wait) (int, []byte, error) {
+			return 0, nil, &waitPollRefusedError{code: "tool_unavailable"}
+		}
 	}
 	return newGatewayWaitFetcher(cfg.ToolGatewayURL, cfg.GatewayInternalToken).fetch
-}
-
-// waitsViaGateway reports whether the poller uses the tool gateway: the
-// setting is on and the gateway URL and internal token are set. Waits on
-// an API resource need it, since only the gateway holds the credential.
-func waitsViaGateway(cfg *config.Config) bool {
-	return cfg != nil && cfg.WaitForViaGateway && cfg.ToolGatewayURL != "" && cfg.GatewayInternalToken != ""
 }

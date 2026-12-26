@@ -139,7 +139,7 @@ describe("exec minimum command access and approval wait", () => {
 });
 
 describe("ToolCard per-tool form variants", () => {
-  it("web_fetch shows max bytes + private-network toggle", () => {
+  it("web_fetch shows max bytes and no private-network toggle", () => {
     render(
       <ToolCard
         tool={{ name: "web_fetch", enabled: false, policy: { maxBytes: 123, allowPrivateNetwork: true } }}
@@ -148,7 +148,7 @@ describe("ToolCard per-tool form variants", () => {
       />,
     );
     expect(screen.getByLabelText(/Max bytes/)).toHaveValue(123);
-    expect(screen.getByRole("checkbox", { name: /Allow private network/ })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /Allow private network/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Max output/)).not.toBeInTheDocument();
   });
 

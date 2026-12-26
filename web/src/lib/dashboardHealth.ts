@@ -35,11 +35,21 @@ export type OwnBudget = {
   mtd_cost: number;
 };
 
+/** A platform-wide degraded state that is not one service's status. */
+export type PlatformCondition = {
+  id: string;
+  status: string;
+  /** Built-in tools the condition makes unavailable. */
+  tools?: string[];
+};
+
 export type DashboardHealthPayload = {
   /** "all" or "personal"; other values read as "personal". */
   scope: string;
   checked_at?: string;
   services: PlatformService[];
+  /** Missing from an older API: read as none. */
+  conditions?: PlatformCondition[];
   storage?: {
     database_bytes: number;
     memory_bytes: number;
@@ -66,6 +76,30 @@ const SERVICE_TEXT: Record<string, { name: string; about: string }> = {
   "memory-embedder": { name: "Memory embedder", about: "Search over agent memory" },
   operator: { name: "Platform operator", about: "Starts, stops and updates agents" },
 };
+
+const TOOL_WORDS: Record<string, string> = {
+  web_fetch: "web fetch",
+  web_search: "web search",
+  wait_for: "wait for",
+};
+
+function joinWords(words: readonly string[]): string {
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+// conditionText is the sentence for a platform condition; an id the UI
+// does not know shows as a generic line.
+export function conditionText(c: PlatformCondition): string {
+  if (c.id === "tools_need_gateway") {
+    const names = (c.tools ?? []).map((t) => TOOL_WORDS[t] ?? t);
+    const gateway = "the tool gateway, which this platform does not have configured.";
+    if (names.length === 1) return `The agent tool ${names[0]} is unavailable: it runs through ${gateway}`;
+    const subject = names.length > 1 ? `The agent tools ${joinWords(names)}` : "Some agent tools";
+    return `${subject} are unavailable: they run through ${gateway}`;
+  }
+  return `Platform condition: ${c.id} (${c.status}).`;
+}
 
 export function serviceText(id: string): { name: string; about: string } {
   return SERVICE_TEXT[id] ?? { name: id, about: "" };

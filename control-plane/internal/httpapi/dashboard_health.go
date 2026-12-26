@@ -17,6 +17,9 @@ package httpapi
 //   - recent_errors: failure audit rows of the last 24 hours in the
 //     caller's squads (every squad for admins), newest first.
 //   - budget: the caller's own monthly budget status.
+//   - conditions: platform-wide problems that are not one service's state.
+//     Today: built-in tools unavailable because the install has no
+//     (configured) tool gateway (ADR-0033 D5), status degraded.
 //
 // Blocked tasks and agents in error come from GET /dashboard, which the
 // page already reads.
@@ -242,11 +245,33 @@ type DashboardErrors struct {
 	Items       []DashboardError `json:"items"`
 }
 
+// DashboardCondition is a platform-wide degraded state. Tools lists the
+// built-in tools it makes unavailable.
+type DashboardCondition struct {
+	ID     string   `json:"id"`
+	Status string   `json:"status"`
+	Tools  []string `json:"tools,omitempty"`
+}
+
+// conditionToolsNeedGateway: web_fetch, web_search or wait_for cannot run
+// because the tool gateway is not configured.
+const conditionToolsNeedGateway = "tools_need_gateway"
+
+// dashboardConditions are the platform-wide conditions for this install.
+func dashboardConditions(cfg *config.Config) []DashboardCondition {
+	out := []DashboardCondition{}
+	if tools := unavailableGatewayTools(cfg); len(tools) > 0 {
+		out = append(out, DashboardCondition{ID: conditionToolsNeedGateway, Status: "degraded", Tools: tools})
+	}
+	return out
+}
+
 // DashboardHealthPayload is GET /dashboard/health.
 type DashboardHealthPayload struct {
 	Scope        string                `json:"scope"`
 	CheckedAt    *time.Time            `json:"checked_at,omitempty"`
 	Services     []DashboardService    `json:"services"`
+	Conditions   []DashboardCondition  `json:"conditions"`
 	Storage      *DashboardStorage     `json:"storage,omitempty"`
 	Users        *DashboardUsers       `json:"users,omitempty"`
 	Attention    DashboardAttention    `json:"attention"`
@@ -262,7 +287,7 @@ func (s *Server) getDashboardHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	isAdmin := u.Role == domain.RolePlatformAdmin
 	ctx := r.Context()
-	payload := DashboardHealthPayload{Scope: "personal", Services: []DashboardService{}}
+	payload := DashboardHealthPayload{Scope: "personal", Services: []DashboardService{}, Conditions: dashboardConditions(s.cfg)}
 	if isAdmin {
 		payload.Scope = "all"
 	}

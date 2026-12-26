@@ -155,14 +155,11 @@ describe("save payload shape (PATCH /admin/tools/{name})", () => {
     });
   });
 
-  it("web_fetch: {enabled, policy:{timeoutSeconds,maxBytes,allowPrivateNetwork}}", () => {
-    const payload = buildToolPayload(
-      "web_fetch",
-      form("web_fetch", { enabled: true, timeoutSeconds: "15", maxBytes: "1024", allowPrivateNetwork: true }),
-    );
+  it("web_fetch: {enabled, policy:{timeoutSeconds,maxBytes}}", () => {
+    const payload = buildToolPayload("web_fetch", form("web_fetch", { enabled: true, timeoutSeconds: "15", maxBytes: "1024" }));
     expect(payload).toEqual({
       enabled: true,
-      policy: { timeoutSeconds: 15, maxBytes: 1024, allowPrivateNetwork: true },
+      policy: { timeoutSeconds: 15, maxBytes: 1024 },
     });
   });
 
@@ -209,7 +206,7 @@ describe("save payload shape (PATCH /admin/tools/{name})", () => {
     const keys = (name: BuiltinToolName) =>
       Object.keys(buildToolPolicy(name, form(name))).sort((a, b) => a.localeCompare(b));
     expect(keys("exec")).toEqual(["deniedPatterns", "maxOutputBytes", "timeoutSeconds"]);
-    expect(keys("web_fetch")).toEqual(["allowPrivateNetwork", "maxBytes", "timeoutSeconds"]);
+    expect(keys("web_fetch")).toEqual(["maxBytes", "timeoutSeconds"]);
     expect(keys("web_search")).toEqual(["maxResults", "provider", "timeoutSeconds"]);
     expect(keys("send_message")).toEqual(["maxMessageChars", "timeoutSeconds"]);
     expect(keys("send_inbox")).toEqual(["maxMessageChars", "timeoutSeconds"]);
@@ -282,7 +279,6 @@ describe("form hydration", () => {
     expect(emptyToolForm("web_search").timeoutSeconds).toBe("20");
     const f = formFromTool(tool("web_fetch", { policy: {} }));
     expect(f.maxBytes).toBe("262144");
-    expect(f.allowPrivateNetwork).toBe(false);
     const s = formFromTool(tool("web_search", { policy: {} }));
     expect(s.provider).toBe("duckduckgo");
     expect(s.maxResults).toBe("8");

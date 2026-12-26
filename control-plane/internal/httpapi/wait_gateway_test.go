@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/skquad-ai/skquad/control-plane/internal/config"
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
 )
 
@@ -58,7 +59,6 @@ func gatewayFetcherFor(gwURL string) waitFetcher {
 	cfg := testConfig()
 	cfg.ToolGatewayURL = gwURL
 	cfg.GatewayInternalToken = waitGWToken
-	cfg.WaitForViaGateway = true
 	return NewWaitFetcher(cfg)
 }
 
@@ -174,30 +174,29 @@ func TestWaitPollOtherGatewayErrorsCountAsFailures(t *testing.T) {
 	require.Equal(t, 1, stored.FailCount)
 }
 
-func TestWaitFetcherChoosesThePath(t *testing.T) {
+func TestWaitFetcherNeedsTheGateway(t *testing.T) {
 	var calls atomic.Int32
 	gw := waitGatewayStub(t, &calls, http.StatusOK, map[string]any{"status": 200, "bodyB64": ""})
-	// The wait URL is on loopback, which the control plane's own fetch
-	// refuses, so a direct poll fails fast without the network.
-	w := &domain.Wait{ID: "w1", AgentID: "a1", URL: "https://127.0.0.1:1/x"}
+	w := &domain.Wait{ID: "w1", AgentID: "a1", URL: "https://ci.example/x"}
 
-	// Off by default.
-	require.False(t, testConfig().WaitForViaGateway)
+	// No gateway URL, or no internal token: every check is refused and
+	// nothing is fetched.
+	for _, cfg := range []*config.Config{gatewaylessConfig(), func() *config.Config {
+		c := testConfig()
+		c.ToolGatewayURL = gw.URL
+		c.GatewayInternalToken = ""
+		return c
+	}()} {
+		_, _, err := NewWaitFetcher(cfg)(context.Background(), w)
+		var refused *waitPollRefusedError
+		require.ErrorAs(t, err, &refused)
+		require.Equal(t, "tool_unavailable", refused.code)
+	}
+	require.Zero(t, calls.Load())
+
+	// Both set: through the gateway.
 	cfg := testConfig()
 	cfg.ToolGatewayURL = gw.URL
-	cfg.GatewayInternalToken = waitGWToken
-	_, _, err := NewWaitFetcher(cfg)(context.Background(), w)
-	require.Error(t, err)
-	require.Zero(t, calls.Load())
-
-	// On, but no internal token: stays in the control plane.
-	cfg.WaitForViaGateway = true
-	cfg.GatewayInternalToken = ""
-	_, _, err = NewWaitFetcher(cfg)(context.Background(), w)
-	require.Error(t, err)
-	require.Zero(t, calls.Load())
-
-	// Otherwise through the gateway.
 	cfg.GatewayInternalToken = waitGWToken
 	status, _, err := NewWaitFetcher(cfg)(context.Background(), w)
 	require.NoError(t, err)

@@ -4983,3 +4983,11 @@ D
 - Commands: agent-runtime `python3 -m unittest discover -s tests`. Only agent-runtime changed.
 - Result: 1,016 tests run. The only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally). test_wait_tool_s330 passes 18 tests.
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-26 23:45 ACDT — S-459: ADR-0033 step 4a, the control plane has no internet path of its own for agent tools (Claude Code)
+
+- Objective: remove the control plane's direct web_fetch, web_search and wait_for paths, the three `*_VIA_GATEWAY` settings and its search provider keys (ADR-0033 D5, D6 step 4). Without a gateway the three tools are unavailable and platform health says so. Chart values and the `waits.bearer` drop follow in 4b, after this image is deployed (chart/image skew: an old image without the chart settings would fall back to its direct paths).
+- Files changed: control-plane `config.go` (settings and search keys removed), `gateway_tools.go` (new: gatewayToolReady, tool_unavailable), `webfetch_proxy.go`, `builtin_tools_handlers.go`, `websearch_gateway.go`, `wait_for.go`, `wait_gateway.go` (direct paths removed; gatewayless waits stop with a wake), `agent_tools_view.go` and `/agents/me/tools` (the three tools off without a gateway), `dashboard_health.go` (`conditions`: `tools_need_gateway`), `server.go` (search providers removed), tests; web dashboard condition notice, admin web_fetch private-network switch removed (only the direct path used it); docs tool-gateway.md (§6.1d), api-design.md, installation.md, ARCHITECTURE.md.
+- Commands: `go vet ./...`; `go test` httpapi / storage (-p 1, local Postgres) / rest; shared tests; gosec high; web `npm ci` (npm 11), vitest 177 files / 2556 tests, `tsc --noEmit`; `scripts/check_internal_names.sh`.
+- Result: see the PR checks.
+- Next: Sherlock review; deploy apiServer and web; then 4b (chart: drop `toolGateway.webSearchViaGateway`/`waitForViaGateway` and the api-server search Secret env; domain: drop the web_fetch `allowPrivateNetwork` policy key; migration: drop `waits.bearer`).

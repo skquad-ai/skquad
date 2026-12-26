@@ -13,7 +13,6 @@ package httpapi
 // leave the control plane.
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,7 +20,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -29,7 +27,6 @@ import (
 
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
-	"github.com/skquad-ai/skquad/shared/search"
 )
 
 const (
@@ -184,7 +181,9 @@ func (s *Server) deleteBuiltinTool(w http.ResponseWriter, r *http.Request) {
 // the calling agent's built-in grant; browser (in no group) keeps the
 // platform flag alone — its Web Browser resource grant gates it. The
 // runtime registers only enabled tools, so a revoked grant takes effect
-// at the agent's next wake. The body carries agent_id (the runtime reads
+// at the agent's next wake. web_fetch, web_search and wait_for are off
+// on an install without a tool gateway (ADR-0033 D5), so the runtime
+// does not offer them. The body carries agent_id (the runtime reads
 // only "tools") so two agents with identical grants still get distinct
 // ETags, and the response is marked private: nothing between the agent
 // and the control plane may serve one agent's view to another.
@@ -206,7 +205,7 @@ func (s *Server) getMyBuiltinTools(w http.ResponseWriter, r *http.Request) {
 	}
 	views := make([]builtinToolAgentView, 0, len(tools))
 	for _, t := range tools {
-		enabled := t.Enabled
+		enabled := t.Enabled && gatewayToolReady(s.cfg, t.Name)
 		if domain.IsGrantableBuiltinTool(t.Name) {
 			enabled = enabled && granted[t.Name]
 		}
@@ -249,9 +248,11 @@ func (s *Server) myExecRuntimePolicy(r *http.Request, agentID string, policy jso
 
 // --- Search proxy ----------------------------------------------------------
 
-// POST /api/v1/tools/web_search — agent-credential auth. The provider
-// API key lives only in the control plane; the runtime gets proxied
-// results and never sees the key (ADR-0012 §2/§3).
+// POST /api/v1/tools/web_search — agent-credential auth. The control
+// plane checks the platform flag, the grant and the request, then
+// forwards the search to the tool gateway, which holds the provider keys,
+// runs the provider and audits the call (ADR-0033). The runtime never
+// sees a key.
 func (s *Server) agentWebSearch(w http.ResponseWriter, r *http.Request) {
 	principal := currentAgent(r.Context())
 	cfg, ok := s.webSearchAllowed(w, r, principal.Agent.ID)
@@ -271,37 +272,12 @@ func (s *Server) agentWebSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	providerName, timeout := s.webSearchPolicy(cfg)
-	maxResults := searchMaxResults(cfg.Policy, req.MaxResults)
-
-	// ADR-0033: forward to the tool gateway when switched on.
-	if s.cfg != nil && s.cfg.WebSearchViaGateway && s.cfg.ToolGatewayURL != "" {
-		s.webSearchViaGateway(w, r, strings.TrimSpace(req.Query), maxResults, timeout)
+	if !gatewayToolReady(s.cfg, domain.BuiltinToolWebSearch) {
+		writeToolNeedsGateway(w, domain.BuiltinToolWebSearch)
 		return
 	}
-
-	provider, ok := s.searchProviders[providerName]
-	if !ok {
-		writeError(w, http.StatusBadGateway, "search_provider_unavailable",
-			fmt.Sprintf("search provider %q is not configured on this control plane (missing API key)", providerName))
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), timeout)
-	defer cancel()
-	results, err := provider.Search(ctx, req.Query, maxResults)
-	if err != nil {
-		// The error can carry the query: a failed request's url.Error
-		// holds the provider URL with the query in it. Log the cause
-		// without the URL.
-		log.Printf("web_search proxy error agent=%s provider=%s: %v", principal.Agent.ID, providerName, searchErrorCause(err))
-		writeError(w, http.StatusBadGateway, "search_provider_error", msgSearchProviderFailed)
-		return
-	}
-	if results == nil {
-		results = []search.Result{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+	_, timeout := s.webSearchPolicy(cfg)
+	s.webSearchViaGateway(w, r, strings.TrimSpace(req.Query), searchMaxResults(cfg.Policy, req.MaxResults), timeout)
 }
 
 // msgSearchProviderFailed is the web_search answer for a provider or
@@ -337,8 +313,8 @@ func (s *Server) webSearchAllowed(w http.ResponseWriter, r *http.Request, agentI
 
 // searchRequestProblem is the bad_request message for a web_search
 // request, or "" when it is valid. The query limit is the tool
-// gateway's, applied on both paths so the answer does not depend on
-// SKQUAD_WEBSEARCH_VIA_GATEWAY. A maxResults of 0 means "not set".
+// gateway's, checked here too so a bad request never leaves the control
+// plane. A maxResults of 0 means "not set".
 func searchRequestProblem(query string, maxResults int) string {
 	query = strings.TrimSpace(query)
 	switch {
@@ -399,13 +375,4 @@ func policyInt(policy json.RawMessage, key string) int {
 		return int(n)
 	}
 	return 0
-}
-
-// searchErrorCause is err without any request URL in it, for logging.
-func searchErrorCause(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		return fmt.Errorf("%s request failed: %w", ue.Op, ue.Err)
-	}
-	return err
 }

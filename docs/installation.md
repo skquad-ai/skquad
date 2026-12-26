@@ -211,7 +211,10 @@ curl --fail http://127.0.0.1:8080/healthz
 render fails:
 
 - the shared CP->gateway internal token, whenever `toolGateway.enabled` (the
-  default): `toolGateway.internalToken` or `toolGateway.internalTokenSecret.name`;
+  default): `toolGateway.internalToken` or `toolGateway.internalTokenSecret.name`.
+  An install with `toolGateway.enabled: false` is for quick development tests:
+  agents there have no `web_fetch`, `web_search` or `wait_for`
+  ([tool gateway §6.1d](tool-gateway.md#61d-installs-without-a-tool-gateway-adr-0033-d5));
 - `apiServer.authMode`: `oidc`; `token` (sign in with a Kubernetes
   ServiceAccount token, no identity provider:
   [Token mode](../charts/skquad/README.md#token-mode)); or `dev` for a development install only. `dev`

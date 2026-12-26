@@ -18,8 +18,8 @@ import (
 
 	"github.com/skquad-ai/skquad/control-plane/internal/config"
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
-	"github.com/skquad-ai/skquad/shared/search"
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
+	"github.com/skquad-ai/skquad/shared/search"
 )
 
 const (
@@ -61,12 +61,14 @@ func agentWithCredential(t *testing.T, handler http.Handler, fw *fakeCRWriter, s
 }
 
 // toolsHandler builds a dev-auth handler with a fake CR writer (so agent
-// identities can be created and their credentials read back) and the
-// given search providers.
+// identities can be created and their credentials read back) and a fake
+// tool gateway whose search runs the given providers.
 func toolsHandler(t *testing.T, providers map[string]search.Provider) (http.Handler, *fakeCRWriter) {
 	t.Helper()
 	fw := &fakeCRWriter{}
-	handler := newServer(testConfig(), storage.NewMemoryStore(), serverDeps{crWriter: fw, searchProviders: providers})
+	cfg := testConfig()
+	cfg.ToolGatewayURL = fakeToolGateway(t, providers)
+	handler := newServer(cfg, storage.NewMemoryStore(), serverDeps{crWriter: fw})
 	return handler, fw
 }
 
@@ -423,11 +425,11 @@ func TestWebSearchPolicyMaxResultsUsedWhenNoOverride(t *testing.T) {
 	require.Equal(t, 3, stub.lastMax)
 }
 
+// The gateway holds the provider keys; a provider it has no key for is
+// reported as unavailable.
 func TestWebSearchSelectedProviderMissingKeyReturns502(t *testing.T) {
 	t.Parallel()
-	handler, fw := toolsHandler(t, map[string]search.Provider{
-		"duckduckgo": &stubSearchProvider{},
-	})
+	handler, fw := toolsHandler(t, map[string]search.Provider{})
 	agentID, token := agentWithCredential(t, handler, fw, "Brave Missing Squad", "Brave Agent")
 	grantBuiltins(t, handler, agentID, domain.BuiltinToolWebSearch) // S-390
 	doJSON(t, handler, http.MethodPatch, pathAdminTools+"/web_search", map[string]any{
@@ -438,7 +440,7 @@ func TestWebSearchSelectedProviderMissingKeyReturns502(t *testing.T) {
 	var body map[string]map[string]string
 	doAgentJSON(t, handler, agentID, token, http.MethodPost, pathWebSearch, map[string]any{"query": "q"}, http.StatusBadGateway, &body)
 	require.Equal(t, "search_provider_unavailable", body["error"]["code"])
-	require.Contains(t, body["error"]["message"], "brave")
+	require.Contains(t, body["error"]["message"], "tool gateway")
 }
 
 func TestWebSearchProviderErrorReturns502(t *testing.T) {

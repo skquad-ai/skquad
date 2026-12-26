@@ -4,7 +4,7 @@
 // empty states, and error notices for both API calls. S-431: the platform
 // health sections (Needs attention, Platform services, Storage, Recent
 // errors) replace the per-squad agent sections.
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -442,6 +442,28 @@ describe("DashboardPage platform health (S-431)", () => {
     expect(rows[1]).toHaveTextContent("Restarted 40 min ago · 4 restarts");
     expect(rows[2]).toHaveTextContent("Platform operatorStarts, stops and updates agents");
     expect(section.textContent).not.toMatch(/pod|replica|deployment|namespace/i);
+  });
+
+  it("Platform services name the agent tools a missing tool gateway turns off", () => {
+    env.dashboard = adminDashboard;
+    env.health = {
+      ...healthPayload,
+      conditions: [{ id: "tools_need_gateway", status: "degraded", tools: ["web_fetch", "web_search", "wait_for"] }],
+    };
+    render(<DashboardPage />);
+    const section = screen.getByRole("heading", { level: 2, name: "Platform services" }).closest("section") as HTMLElement;
+    const notice = within(section).getByRole("status");
+    expect(notice).toHaveTextContent(
+      "The agent tools web fetch, web search and wait for are unavailable: they run through the tool gateway, which this platform does not have configured.",
+    );
+  });
+
+  it("Platform services show no condition when there is none", () => {
+    env.dashboard = adminDashboard;
+    env.health = healthPayload;
+    render(<DashboardPage />);
+    const section = screen.getByRole("heading", { level: 2, name: "Platform services" }).closest("section") as HTMLElement;
+    expect(within(section).queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("Storage shows the database and agent memory", () => {

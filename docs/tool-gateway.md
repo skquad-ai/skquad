@@ -567,9 +567,10 @@ Semantics = today's BT-6 `web_fetch`, relocated:
   IPv6 ULA unless `allowPrivateNetwork` (which requires an `internal`-class
   registration).
 - html → readable text, `maxBytes` truncation, timeout.
-- Migration: CP keeps `POST /api/v1/tools/web_fetch` as a thin façade that
-  forwards to the gateway during rollout; runtime unchanged. After parity,
-  façade becomes a redirect/deprecation notice.
+- The control plane keeps `POST /api/v1/tools/web_fetch` as a thin façade:
+  it checks the platform flag, the agent's grant and the URL's shape, then
+  forwards the call here. It has no fetch of its own
+  ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md) D5).
 - Registration: platform admin registers the system `web` endpoint with a
   ceiling (rate, maxBytes, allowPrivateNetwork=false). Granting it to an
   agent reproduces today's behavior — explicitly, with an audit trail.
@@ -624,11 +625,10 @@ two system resources, each with a resource type of its own (migration
 ### 6.1b `search` driver ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md))
 
 `POST /v1/web/search` runs a web search for the calling agent. The
-provider code is shared with the control plane (`shared/search`).
+provider code is in `shared/search`; only the gateway runs it.
 
-With `toolGateway.webSearchViaGateway` on (`SKQUAD_WEBSEARCH_VIA_GATEWAY`,
-off by default), the control plane forwards each `web_search` here with
-the agent's credential headers, as it does for `web_fetch`, after its own
+The control plane forwards each `web_search` here with the agent's
+credential headers, as it does for `web_fetch`, after its own
 platform-flag and grant checks. The runtime's answer keeps its shape:
 `{"results": [...]}`, or the control plane's error codes. A gateway
 `rate_limited` becomes `429 rate_limited`.
@@ -637,8 +637,7 @@ platform-flag and grant checks. The runtime's answer keeps its shape:
   `system-search` (§6.1a). Without one the answer is `403 no_grant`.
 - **Request:** `{"query": "...", "maxResults": n}`. The query is required
   and at most 2048 bytes; the control plane applies the same limit
-  before it forwards or runs a search, so the answer does not depend on
-  the setting. `maxResults` is 0–20; 0 means the policy's `max_results`, and a
+  before it forwards, so a longer query never leaves it. `maxResults` is 0–20; 0 means the policy's `max_results`, and a
   request may ask for more than it: the policy value is a default, not a
   cap, as in the control plane's handler.
 - **Policy:** `provider` (default `duckduckgo`), `timeout_seconds`
@@ -646,9 +645,9 @@ platform-flag and grant checks. The runtime's answer keeps its shape:
   `rate_per_min`, per agent. Over the rate the answer is
   `403 rate_limited`.
 - **Providers:** `duckduckgo` needs no key. `brave` and `perplexity` read
-  `SKQUAD_SEARCH_BRAVE_API_KEY` and `SKQUAD_SEARCH_PERPLEXITY_API_KEY`,
-  from the same optional Secret as the api-server
-  (`apiServer.search.secretName`). A policy that names a provider with no
+  `SKQUAD_SEARCH_BRAVE_API_KEY` and `SKQUAD_SEARCH_PERPLEXITY_API_KEY`
+  from the optional Secret named by `apiServer.search.secretName`. The
+  control plane holds no provider key. A policy that names a provider with no
   key gets `502 search_provider_unavailable`.
 - **Answer:** `200 {"results": [{"title", "url", "snippet"}]}`. A failed
   provider call is `502 search_provider_error`.
@@ -665,16 +664,14 @@ platform-flag and grant checks. The runtime's answer keeps its shape:
 agent's call. The control plane keeps the waits, their schedule and the
 wake; only the GET runs here.
 
-The control plane's wait poller uses this route when
-`toolGateway.waitForViaGateway` is on (`SKQUAD_WAITFOR_VIA_GATEWAY`, off
-by default) and the gateway URL and internal token are set.
+The control plane's wait poller uses only this route; it fetches nothing
+itself. It needs the gateway URL and internal token.
 
 A wait names either a public `https://` URL or an API resource
 (`resource_id`) and a path under it, which reaches a private API with the
 resource's credential (ADR-0033 D3). The control plane checks a resource
 wait when it is created, and refuses it:
 
-- `resource_needs_gateway` when the polls do not run through the gateway;
 - `resource_not_granted` when the agent holds no live grant to an API
   resource with that id;
 - `resource_needs_approval` when the resource needs owner approval for
@@ -737,6 +734,23 @@ What the poller does with each answer:
   An answered poll logs `{url_host, status, bytes}`: the host only, and
   none for an API resource, because wait URLs can carry tokens in their
   path or query. A failed fetch logs the fixed detail `fetch_failed`.
+
+### 6.1d Installs without a tool gateway ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md) D5)
+
+`web_fetch`, `web_search` and `wait_for` run only through the gateway. With
+`toolGateway.enabled: false`, kept for quick tests in development, the
+chart still renders, and:
+
+- the agent's tool list (`GET /api/v1/agents/me/tools`) shows the three
+  tools off, so the runtime does not offer them; the owner's tools view
+  gives the reason `gateway_not_configured`;
+- their endpoints answer `503 tool_unavailable`;
+- a stored wait is stopped on its next check, and the agent is woken with
+  the reason;
+- platform health lists the condition `tools_need_gateway` (degraded) with
+  the three tools, and the dashboard names them under Platform services.
+
+`wait_for` also needs the internal token; without it, it alone is off.
 
 ### 6.2 `rest` driver
 
