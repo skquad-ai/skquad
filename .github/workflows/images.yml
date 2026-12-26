@@ -92,10 +92,17 @@ jobs:
             || { echo "invalid commit: '$COMMIT'" >&2; exit 1; }
           echo "Validated: $VERSION (series $SERIES, commit $COMMIT)"
 
+  # Native per-architecture builds (S-516): one job per component per arch.
+  # amd64 runs on ubuntu-latest, arm64 on ubuntu-24.04-arm (free for public
+  # repos). No QEMU emulation anywhere — the emulated arm64 legs (npm/pip/
+  # prisma/next build under TCG) were the 30-60 min jobs and the source of
+  # the qemu-10.x SIGILL flake. Each job pushes a per-arch tag
+  # <image>:<version><tag_suffix>-<arch>; publish-manifest joins each pair
+  # into the multi-arch manifest with the real release tags.
   build:
-    name: Build ${{ matrix.component }} image
+    name: Build ${{ matrix.component }} image (linux/${{ matrix.arch }})
     needs: [gate, version]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -106,39 +113,47 @@ jobs:
             context: .
             dockerfile: control-plane/Dockerfile
             image: skquad-api-server
+            arch: [amd64, arm64]
           # TG-4: tool gateway also builds from repo root (same ../shared
           # replace directive in its go.mod).
           - component: tool-gateway
             context: .
             dockerfile: tool-gateway/Dockerfile
             image: skquad-tool-gateway
+            arch: [amd64, arm64]
           # MIG-7: scoped Kubernetes/gitops MCP server (self-contained
           # module — builds from the component directory).
           - component: k8s-mcp
             context: k8s-mcp
             dockerfile: k8s-mcp/Dockerfile
             image: skquad-k8s-mcp
+            arch: [amd64, arm64]
           - component: operator
             context: operator
             dockerfile: operator/Dockerfile
             image: skquad-operator
+            arch: [amd64, arm64]
           - component: agent-runtime
             context: agent-runtime
             dockerfile: agent-runtime/Dockerfile
             image: skquad-agent-runtime
+            arch: [amd64, arm64]
           - component: llm-gateway
             context: llm-gateway
             dockerfile: llm-gateway/Dockerfile
             image: skquad-llm-gateway
+            arch: [amd64, arm64]
           - component: web
             context: web
             dockerfile: web/Dockerfile
             image: skquad-web
+            arch: [amd64, arm64]
           # S-212: memory embedder (llama.cpp Vulkan + Qwen3-Embedding-0.6B).
           - component: embedder
             context: embedder
             dockerfile: embedder/Dockerfile
             image: skquad-embedder
+            arch: [amd64, arm64]
           # S-212 / ADR-0013: CUDA embedder variant for NVIDIA GPUs. The
           # Vulkan image ships only Mesa ICDs (no NVIDIA proprietary driver),
           # so on Turing+ hardware it silently falls back to CPU. The operator
@@ -149,17 +164,20 @@ jobs:
             image: skquad-embedder
             tag_suffix: -cuda
             extra_build_args: BASE_IMAGE=ghcr.io/ggml-org/llama.cpp:server-cuda-b11347
+            arch: [amd64, arm64]
           # TG-10: terminal-service (Terminal-as-a-Service quarantine zone).
           - component: terminal-service
             context: terminal-service
             dockerfile: terminal-service/Dockerfile
             image: skquad-terminal-service
+            arch: [amd64, arm64]
           # TG-6: browser-service (Playwright quarantine zone, TS app builds
           # in-image because dist/ is gitignored).
           - component: browser-service
             context: browser-service
             dockerfile: browser-service/Dockerfile
             image: skquad-browser-service
+            arch: [amd64, arm64]
           # TG-6: shared browser egress proxy (S-376). Builds from the repo root
           # because its go.mod replaces the shared module at ../shared.
           - component: browser-proxy
@@ -173,6 +191,7 @@ jobs:
             # under ghcr.io/rossbrigoli
             # (see docs/ci-cd.md). The component and source folder keep
             # their old names.
+            arch: [amd64, arm64]
 
     steps:
       - uses: actions/checkout@v7
@@ -181,27 +200,7 @@ jobs:
           # build the commit that actually triggered the CI run.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - uses: docker/setup-qemu-action@v4
-        with:
-          # Pin QEMU: tonistiigi/binfmt:latest (QEMU 10.x) intermittently SIGILLs
-          # node under linux/arm64 emulation (Images runs 51572437798, 51585459534).
-          image: tonistiigi/binfmt:qemu-v7.0.0-28
-
       - uses: docker/setup-buildx-action@v4
-
-      - name: Docker metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ env.GHCR_NAMESPACE }}/${{ matrix.image }}${{ matrix.extra_images && format(',ghcr.io/{0}/{1}', env.GHCR_NAMESPACE, matrix.extra_images) || '' }}
-          flavor: suffix=${{ matrix.tag_suffix }}
-          tags: |
-            type=sha,prefix=sha-
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=${{ needs.version.outputs.version }}
-            type=raw,value=${{ needs.version.outputs.version_series }}
-            type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Login to GHCR
         if: github.event_name != 'pull_request'
@@ -211,28 +210,93 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and publish GHCR image
+      # Per-arch staging tag, e.g. skquad-web:0.2.731-arm64 (or
+      # skquad-embedder:0.2.731-cuda-amd64). publish-manifest joins the pair
+      # into skquad-web:0.2.731 etc. The staging tags stay published; they
+      # share layers with the manifest and help debugging.
+      - name: Build and push ${{ matrix.arch }} image
         uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: ${{ github.event_name != 'pull_request' }}
-          platforms: ${{ matrix.platforms || 'linux/amd64,linux/arm64' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          platforms: linux/${{ matrix.arch }}
+          tags: ghcr.io/${{ env.GHCR_NAMESPACE }}/${{ matrix.image }}:${{ needs.version.outputs.version }}${{ matrix.tag_suffix }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.version.outputs.commit }}
           build-args: |
             SKQUAD_VERSION=${{ needs.version.outputs.version }}
             SKQUAD_COMMIT=${{ needs.version.outputs.commit }}
             ${{ matrix.extra_build_args }}
-          cache-from: type=gha,scope=${{ matrix.component }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+          cache-from: type=gha,scope=${{ matrix.component }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}-${{ matrix.arch }}
 
-      - name: Docker Hub metadata
-        if: github.event_name != 'pull_request' && env.DOCKERHUB_NAMESPACE != ''
-        id: dockerhub-meta
+  # Joins the two per-arch images into the multi-arch manifest list and pushes
+  # every release tag (version, series, major.minor, sha-, latest) plus the
+  # Docker Hub mirror. imagetools create only manipulates manifests — it
+  # copies the already-pushed per-arch images by digest, so this is seconds
+  # per component, and the Docker Hub leg no longer rebuilds (the old mirror
+  # step re-invoked buildx and relied on the layer cache).
+  publish-manifest:
+    name: Publish ${{ matrix.image }}${{ matrix.tag_suffix }} manifest
+    needs: [gate, version, build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: skquad-api-server
+          - image: skquad-tool-gateway
+          - image: skquad-k8s-mcp
+          - image: skquad-operator
+          - image: skquad-agent-runtime
+          - image: skquad-llm-gateway
+          - image: skquad-web
+          - image: skquad-embedder
+          - image: skquad-embedder
+            tag_suffix: -cuda
+          - image: skquad-terminal-service
+          - image: skquad-browser-service
+          - image: skquad-http-proxy
+    steps:
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: GHCR release tags
+        id: ghcr-meta
         uses: docker/metadata-action@v6
         with:
-          images: docker.io/${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }}${{ matrix.extra_images && format(',docker.io/{0}/{1}', env.DOCKERHUB_NAMESPACE, matrix.extra_images) || '' }}
+          images: ghcr.io/${{ env.GHCR_NAMESPACE }}/${{ matrix.image }}
+          flavor: suffix=${{ matrix.tag_suffix }}
+          tags: |
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ needs.version.outputs.version }}
+            type=raw,value=${{ needs.version.outputs.version_series }}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Create multi-arch manifest on GHCR
+        env:
+          SRC: ghcr.io/${{ env.GHCR_NAMESPACE }}/${{ matrix.image }}:${{ needs.version.outputs.version }}${{ matrix.tag_suffix }}
+          TAGS: ${{ steps.ghcr-meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r t; do args+=(-t "$t"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$SRC-amd64" "$SRC-arm64"
+
+      - name: Docker Hub release tags
+        if: github.event_name != 'pull_request' && env.DOCKERHUB_NAMESPACE != ''
+        id: dh-meta
+        uses: docker/metadata-action@v6
+        with:
+          images: docker.io/${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }}
           flavor: suffix=${{ matrix.tag_suffix }}
           tags: |
             type=sha,prefix=sha-
@@ -251,44 +315,76 @@ jobs:
 
       # The CUDA embedder variant is ~3GB+ per release and only ever pulled
       # from GHCR in-cluster, so it is not mirrored to Docker Hub.
-      - name: Mirror image to Docker Hub
-        if: github.event_name != 'pull_request' && env.DOCKERHUB_NAMESPACE != '' && env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '' && matrix.component != 'embedder-cuda'
-        uses: docker/build-push-action@v7
-        with:
-          context: ${{ matrix.context }}
-          push: true
-          platforms: ${{ matrix.platforms || 'linux/amd64,linux/arm64' }}
-          tags: ${{ steps.dockerhub-meta.outputs.tags }}
-          labels: ${{ steps.dockerhub-meta.outputs.labels }}
-          build-args: |
-            SKQUAD_VERSION=${{ needs.version.outputs.version }}
-            SKQUAD_COMMIT=${{ needs.version.outputs.commit }}
-            ${{ matrix.extra_build_args }}
-          cache-from: type=gha,scope=${{ matrix.component }}
+      - name: Mirror manifest to Docker Hub
+        if: github.event_name != 'pull_request' && env.DOCKERHUB_NAMESPACE != '' && env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '' && matrix.tag_suffix != '-cuda'
+        env:
+          SRC: ghcr.io/${{ env.GHCR_NAMESPACE }}/${{ matrix.image }}:${{ needs.version.outputs.version }}${{ matrix.tag_suffix }}
+          TAGS: ${{ steps.dh-meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r t; do args+=(-t "$t"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$SRC-amd64" "$SRC-arm64"
 
   # S-326 (PARITY-P1b): "full" agent flavor image (base runtime + Node 22
   # LTS/npm + Go). A separate job — not a matrix entry — because its FROM
   # must reference the skquad-agent-runtime image of the SAME release
   # version, and matrix jobs build in parallel with no ordering.
   # Chart agentFlavors entries pin the published digest (ADR-0018).
+  # Native per-arch like the main matrix; its FROM resolves the merged
+  # agent-runtime manifest that publish-manifest just created.
   build-flavor-full:
-    name: Build agent-full flavor image
-    needs: [gate, version, build]
-    runs-on: ubuntu-latest
+    name: Build agent-full flavor image (linux/${{ matrix.arch }})
+    needs: [gate, version, publish-manifest]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - uses: docker/setup-qemu-action@v4
-        with:
-          # Pin QEMU: tonistiigi/binfmt:latest (QEMU 10.x) intermittently SIGILLs
-          # node under linux/arm64 emulation (Images runs 51572437798, 51585459534).
-          image: tonistiigi/binfmt:qemu-v7.0.0-28
-
       - uses: docker/setup-buildx-action@v4
 
-      - name: Docker metadata
+      - name: Login to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.arch }} flavor
+        uses: docker/build-push-action@v7
+        with:
+          context: agent-runtime/flavors/full
+          file: agent-runtime/flavors/full/Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          platforms: linux/${{ matrix.arch }}
+          tags: ghcr.io/${{ env.GHCR_NAMESPACE }}/skquad-agent-full:${{ needs.version.outputs.version }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.version.outputs.commit }}
+          build-args: |
+            BASE_IMAGE=ghcr.io/${{ env.GHCR_NAMESPACE }}/skquad-agent-runtime:${{ needs.version.outputs.version }}
+          cache-from: type=gha,scope=agent-full-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=agent-full-${{ matrix.arch }}
+
+  flavor-full-manifest:
+    name: Publish agent-full manifest
+    needs: [gate, version, build-flavor-full]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Release tags
         id: meta
         uses: docker/metadata-action@v6
         with:
@@ -301,33 +397,21 @@ jobs:
             type=raw,value=${{ needs.version.outputs.version_series }}
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: Login to GHCR
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and publish GHCR image
-        uses: docker/build-push-action@v7
-        with:
-          context: agent-runtime/flavors/full
-          file: agent-runtime/flavors/full/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            BASE_IMAGE=ghcr.io/${{ env.GHCR_NAMESPACE }}/skquad-agent-runtime:${{ needs.version.outputs.version }}
-          cache-from: type=gha,scope=agent-full
-          cache-to: type=gha,mode=max,scope=agent-full
+      - name: Create multi-arch manifest on GHCR
+        env:
+          SRC: ghcr.io/${{ env.GHCR_NAMESPACE }}/skquad-agent-full:${{ needs.version.outputs.version }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r t; do args+=(-t "$t"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$SRC-amd64" "$SRC-arm64"
 
   # Publishes the chart stamped with this release, so an install from it runs
   # exactly these images. Nothing is committed back to git (S-141).
   chart:
     name: Publish Helm chart
-    needs: [gate, version, build, build-flavor-full]
+    needs: [gate, version, publish-manifest, flavor-full-manifest]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
