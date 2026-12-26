@@ -844,7 +844,7 @@ jobs:
   security-sca:
     name: Security — SCA
     if: vars.SECURITY_RUNNER_READY == 'true'
-    runs-on: [self-hosted, skquad]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -979,7 +979,7 @@ jobs:
   security-sast:
     name: Security — SAST (gosec)
     if: vars.SECURITY_RUNNER_READY == 'true'
-    runs-on: [self-hosted, skquad]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       # Pinned: @latest silently changed behaviour (v2.31.0 exits on a
