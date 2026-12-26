@@ -10,36 +10,46 @@ FROM python:3.13-slim
 # and it needs internet access).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
     PRISMA_HOME_DIR=/home/skquad/.cache/prisma-python \
     PRISMA_NODEENV_CACHE_DIR=/home/skquad/.cache/prisma-python/nodeenv
 
+# uv (pinned): resolver/installer, ~10-50x faster than pip; parses PEP 621
+# dependencies straight from pyproject.toml, enabling the dependency layer.
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
+
 WORKDIR /app
-COPY pyproject.toml ./
-COPY config.yaml /etc/skquad/config.yaml
-COPY skquad_litellm_callbacks.py /app/skquad_litellm_callbacks.py
-COPY vision_gate.py /app/vision_gate.py
-# S7031: single RUN layer — apt deps and the pip/prisma build are merged so
-# the image has one transient layer instead of two.
-#
 # S-441: apt-get upgrade takes the Debian security fixes published since the
-# base image was built. npm is removed from the Node toolchain once `prisma py
-# fetch` has installed the Prisma CLI: at runtime the CLI runs with node alone,
-# and npm's bundled packages (tar, cross-spawn, ...) were most of the image
-# scan's findings. The CI step "Prisma CLI is ready offline" checks this.
+# base image was built.
+#
+# npm is removed from the Node toolchain once `prisma py fetch` has installed
+# the Prisma CLI: at runtime the CLI runs with node alone, and npm's bundled
+# packages (tar, cross-spawn, ...) were most of the image scan's findings. The
+# CI step "Prisma CLI is ready offline" checks this.
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ca-certificates libatomic1 \
     && rm -rf /var/lib/apt/lists/* \
-    && python -m pip install --upgrade pip \
-    && python -m pip install . \
-    && useradd --create-home --uid 65532 --shell /usr/sbin/nologin skquad \
+    && useradd --create-home --uid 65532 --shell /usr/sbin/nologin skquad
+
+# Dependency layer: deps + the whole Prisma toolchain (codegen, CLI download)
+# depend only on pyproject.toml, so code-only changes to the callbacks/vision
+# gate no longer reinstall litellm or re-run prisma generate (the old layout
+# did both on every release — the slowest step in Images #792 after
+# agent-runtime).
+COPY pyproject.toml ./
+RUN uv pip install --system -r pyproject.toml \
     && prisma generate --schema "$(python -c 'import litellm, os; print(os.path.join(os.path.dirname(litellm.__file__), "proxy", "schema.prisma"))')" \
     && HOME=/home/skquad python -m prisma py fetch \
     && rm -rf "$PRISMA_NODEENV_CACHE_DIR/lib/node_modules/npm" \
               "$PRISMA_NODEENV_CACHE_DIR/bin/npm" "$PRISMA_NODEENV_CACHE_DIR/bin/npx" \
     && HOME=/home/skquad prisma --version \
     && chown -R 65532:65532 /home/skquad
+
+COPY config.yaml /etc/skquad/config.yaml
+COPY skquad_litellm_callbacks.py /app/skquad_litellm_callbacks.py
+COPY vision_gate.py /app/vision_gate.py
+# --no-deps: the dependency layer already installed everything.
+RUN uv pip install --system --no-deps .
 
 USER 65532:65532
 EXPOSE 4000

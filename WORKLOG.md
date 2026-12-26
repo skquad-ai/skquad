@@ -5005,3 +5005,9 @@ D
 - Design: build matrix = top-level arch dimension [amd64, arm64] × 12 component include entries (documented include-adds-to-every-combination semantics) = 24 native jobs; each pushes a per-arch staging tag <image>:<version><suffix>-<arch>. publish-manifest joins each pair via docker buildx imagetools create into all release tags (GHCR) and the Docker Hub mirror (mirror no longer rebuilds). flavor-full split the same way, runs after publish-manifest so its FROM sees the merged agent-runtime manifest. QEMU removed from the workflow entirely.
 - Commands: yaml parse OK; matrix expansion verified against docs (workflow-syntax#matrix.include).
 - Result: pending PR CI + first real Images run.
+
+## 2026-27 01:35 — perf(python-images): uv + dependency-layered Dockerfiles (agent-runtime, llm-gateway)
+- Objective: Images #792 showed agent-runtime pip install = 42 min (emulated arm64 leg) and the step re-ran on every code change because source was copied before install.
+- Files changed: agent-runtime/Dockerfile, llm-gateway/Dockerfile. uv 0.14.0 (pinned, COPY --from multi-arch); deps install from pyproject.toml in a source-independent layer; final `uv pip install --system --no-deps .`; prisma generate/fetch moved into the dependency layer (llm-gateway); useradd merged into apt layer; S7031 single-RUN rules respected (no consecutive RUNs).
+- Commands: podman build both images (agent-runtime 1m19s, llm-gateway 1m24s, cold, amd64). Cache probe: appended a line to skquad_runtime/runtime.py → dep layer "Using cache", only final layer re-ran. Offline runtime checks as uid 65532: litellm --version ok, prisma --version ok (5.17.0), npm absent from nodeenv, imports ok.
+- Result: local builds green; CI + Images run pending.
