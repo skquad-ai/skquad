@@ -1,0 +1,19 @@
+name: Matrix probe (temporary, S-516 fix)
+
+on:
+  push:
+    branches: [fix/images-matrix-array]
+
+jobs:
+  probe:
+    strategy:
+      matrix:
+        include:
+          - component: a
+            arch: [amd64, arm64]
+          - component: b
+            arch: [amd64, arm64]
+    name: probe-${{ matrix.component }}-${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "component=${{ matrix.component }} arch=${{ matrix.arch }}"
