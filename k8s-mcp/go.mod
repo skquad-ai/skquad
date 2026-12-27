@@ -1,8 +1,8 @@
 module github.com/skquad-ai/skquad/k8s-mcp
 
-go 1.26.8
+go 1.27.0
 
-toolchain go1.26.12
+toolchain go1.27.5
 
 require github.com/stretchr/testify v1.12.1
 

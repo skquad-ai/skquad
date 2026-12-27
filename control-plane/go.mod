@@ -1,19 +1,8 @@
 module github.com/skquad-ai/skquad/control-plane
 
-go 1.26.8
+go 1.27.0
 
-toolchain go1.26.12
-
-require (
-	github.com/coreos/go-oidc/v3 v3.22.0
-	github.com/go-chi/chi/v5 v5.5.0
-	github.com/google/uuid v1.6.0
-	github.com/jackc/pgx/v5 v5.13.0
-	github.com/stretchr/testify v1.12.1
-	golang.org/x/crypto v0.62.0
-	golang.org/x/term v0.49.0
-	golang.org/x/text v0.45.0
-)
+toolchain go1.27.5
 
 require (
 	github.com/beorn7/perks v1.0.1 // indirect
@@ -34,12 +23,20 @@ require (
 )
 
 require (
+	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/go-chi/chi/v5 v5.5.0
+	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
+	github.com/jackc/pgx/v5 v5.13.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/skquad-ai/skquad/shared v0.0.0
+	github.com/stretchr/testify v1.12.1
+	golang.org/x/crypto v0.62.0
 	golang.org/x/sync v0.25.0
+	golang.org/x/term v0.49.0
+	golang.org/x/text v0.45.0
 )
 
 replace github.com/skquad-ai/skquad/shared => ../shared

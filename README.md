@@ -265,8 +265,8 @@ mapping, and gotchas — see the
 
 ## Local development
 
-CI uses Go 1.26.12 (`.go-version` is authoritative; every Go module carries
-`toolchain go1.26.12`), Python 3.11, Node.js 22 and Helm 3.
+CI uses Go 1.27.5 (`.go-version` is authoritative; every Go module carries
+`toolchain go1.27.5`), Python 3.11, Node.js 22 and Helm 3.
 [CONTRIBUTING.md](CONTRIBUTING.md) lists the checks for each component.
 
 Run the API without Kubernetes or PostgreSQL:

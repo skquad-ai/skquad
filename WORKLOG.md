@@ -5152,3 +5152,12 @@ D
 - Checked each PR on current main: its new or changed tests fail without the fix and pass with it (every PR, 1–6 failing tests before).
 - Held back for Ross: #1151 (adds a seconds unit to the routine interval) and #1162 (the Squads page lists squads shared with the viewer).
 - Full web suite 177 files, 2,594 tests passed in UTC and in Australia/Adelaide; `tsc --noEmit` clean; `next build` passed.
+
+## 2026-12-28 03:17 ACDT — S-518 Go 1.27.5 across the repo (Claude Code)
+
+- Objective: Dependabot #1215 (browser-proxy) and #1216 (operator) bump k8s.io to 0.38.0, which needs go >= 1.27.0; the repo was on Go 1.26.12, so Go version sync, gosec and SCA failed on both.
+- Files changed: .go-version 1.27.5; every go.mod `go 1.27.0` / `toolchain go1.27.5`; every Dockerfile `ARG GO_VERSION=1.27.5`; agent-full `GO_IMAGE=golang:1.27.5`; ci.yml setup-go 1.27.5; README and ADR-0018 version mentions.
+- ci.yml: the gosec and govulncheck binary cache keys now include `hashFiles('.go-version')`. A govulncheck built with Go 1.26.12 fails on Go 1.27 modules ("generic method requires go1.27 or later" in the standard library); checked locally, so the old cached binaries would have failed.
+- Commands, all on Go 1.27.5: `go mod tidy` (no change), `go build`, `go vet` and `go test ./...` in all 7 modules (control-plane against a throwaway pgvector pg16), `scripts/go-version-sync.py check` and its 31 tests, gosec v2.30.0 `-severity high` and govulncheck v1.11.0 in all 7 modules: clean.
+- k8s 0.38 checked on top: browser-proxy builds and tests pass. The operator does not compile: controller-runtime v0.25.3, the latest release, still uses structured-merge-diff v6 while k8s 0.38 uses v7. controller-runtime main is on k8s 0.38, so #1216 waits for controller-runtime v0.26.0.
+- Next: CI, review, merge, deploy; then have Dependabot rebase #1215 and check browser-proxy against the test cluster (Kubernetes 1.35 per the k3s repo).

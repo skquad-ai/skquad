@@ -5,7 +5,7 @@
 # TG-6: builds from the REPOSITORY ROOT context because go.mod `replace`s
 # the shared module at ../shared. Build with:
 #   docker build -f browser-proxy/Dockerfile .
-ARG GO_VERSION=1.26.12
+ARG GO_VERSION=1.27.5
 
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS build
 ARG TARGETARCH
