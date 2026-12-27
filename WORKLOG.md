@@ -4741,6 +4741,12 @@ D
 - Updated AppShell, the menu and breadcrumb helpers, route handlers, settings panels, resources, audit navigation, tests, globals.css, web README and web-app-ux §§2 and 3.8.
 - Ran Vitest in UTC (173 files, 2,510 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked both roles and themes, drawer keyboard behaviour, persistence and 17 route and role combinations in Playwright.
 - Moved inherited inline styles from the AI models, Users and Resources pages into the existing notice, field and resource sections of globals.css. The 102 focused tests, targeted ESLint, production build and 10 Playwright layout checks passed.
+## 2026-12-19 — Preserve exact repeat intervals when editing routines (#1126)
+
+- Show intervals in seconds when they do not divide into whole minutes. Keep the 60-second minimum and omit an unchanged schedule on rename.
+- Updated `scheduledJobs.ts`, `scheduledJobs.test.ts`, `AgentScheduledJobsPanel.tsx`, `AgentScheduledJobsPanel.jsdom.test.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'AgentScheduledJobsPanel.jsdom.test.tsx' 'scheduledJobs.test.ts'` passed all 43 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
+
 ## 2026-12-19 — Refresh organization prompt history after saving (#1137)
 
 - Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.

@@ -110,6 +110,19 @@ describe("S-442 routine helpers", () => {
     expect(splitInterval(86400 * 3)).toEqual({ count: 3, unit: "days" });
     expect(splitInterval(7200)).toEqual({ count: 2, unit: "hours" });
     expect(splitInterval(5400)).toEqual({ count: 90, unit: "minutes" });
+    expect(splitInterval(90)).toEqual({ count: 90, unit: "seconds" });
+  });
+
+  it("preserves second precision when editing and enforces the one-minute floor", () => {
+    const job = { ...base, schedule_spec: { interval_seconds: 90 } };
+    const form = formFromJob(job, now);
+    expect(routineSchedule(job).text).toBe("Every 90 seconds");
+    expect(routineBody({ ...form, title: "Service check" }, job, now)).toEqual({ title: "Service check" });
+    expect(routineBody({ ...form, everyCount: "91" }, job, now)).toEqual({
+      schedule: { kind: "every", interval_seconds: 91 },
+    });
+    expect(validateRoutine({ ...form, everyCount: "59" }, job, now)).toMatch(/60 seconds/);
+    expect(validateRoutine({ ...form, everyCount: "60" }, job, now)).toBe("");
   });
 
   it("describes common cron shapes in words and leaves the rest alone", () => {

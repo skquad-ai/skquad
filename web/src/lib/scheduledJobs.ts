@@ -99,8 +99,8 @@ export function updateScheduledJob(token: string, agentId: string, jobId: string
   return apiPatch<ScheduledJob>(`/agents/${agentId}/scheduled-jobs/${jobId}`, token, body);
 }
 
-export type EveryUnit = "minutes" | "hours" | "days";
-export const EVERY_UNIT_SECONDS: Record<EveryUnit, number> = { minutes: 60, hours: 3600, days: 86400 };
+export type EveryUnit = "seconds" | "minutes" | "hours" | "days";
+export const EVERY_UNIT_SECONDS: Record<EveryUnit, number> = { seconds: 1, minutes: 60, hours: 3600, days: 86400 };
 
 /** The dialog's editable state; every field is a string as typed. */
 export type RoutineForm = {
@@ -135,7 +135,8 @@ export function toLocalInput(date: Date): string {
 export function splitInterval(seconds: number): { count: number; unit: EveryUnit } {
   if (seconds > 0 && seconds % 86400 === 0) return { count: seconds / 86400, unit: "days" };
   if (seconds > 0 && seconds % 3600 === 0) return { count: seconds / 3600, unit: "hours" };
-  return { count: Math.max(1, Math.round(seconds / 60)), unit: "minutes" };
+  if (seconds > 0 && seconds % 60 === 0) return { count: seconds / 60, unit: "minutes" };
+  return { count: seconds, unit: "seconds" };
 }
 
 export function emptyRoutineForm(now: Date = new Date()): RoutineForm {
@@ -187,8 +188,8 @@ export function scheduleFromForm(form: RoutineForm, now: Date = new Date()): { s
     case "every": {
       const count = Number(form.everyCount);
       if (!Number.isInteger(count) || count < 1) return { error: "Repeat every needs a whole number, 1 or more." };
-      // The smallest unit is a minute, so ROUTINE_MIN_EVERY_SECONDS holds.
       const seconds = count * EVERY_UNIT_SECONDS[form.everyUnit];
+      if (seconds < ROUTINE_MIN_EVERY_SECONDS) return { error: "The interval must be at least 60 seconds." };
       if (seconds > ROUTINE_MAX_EVERY_SECONDS) return { error: "Routines repeat at least every 90 days." };
       return { schedule: { kind: "every", interval_seconds: seconds } };
     }

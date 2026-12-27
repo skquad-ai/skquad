@@ -253,6 +253,7 @@ const KIND_OPTIONS: readonly { id: RoutineForm["kind"]; label: string }[] = [
 ];
 
 const UNIT_OPTIONS: readonly { value: EveryUnit; label: string }[] = [
+  { value: "seconds", label: "seconds" },
   { value: "minutes", label: "minutes" },
   { value: "hours", label: "hours" },
   { value: "days", label: "days" },

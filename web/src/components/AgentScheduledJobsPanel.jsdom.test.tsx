@@ -389,6 +389,21 @@ describe("AgentScheduledJobsPanel", () => {
   });
 
   describe("editing a routine", () => {
+    it("renames a 90-second routine without changing its schedule", async () => {
+      state.payload = { jobs: [job({ schedule_spec: { interval_seconds: 90 } })] };
+      mockedUpdate.mockResolvedValue(job({ title: "Service check" }));
+      render(<AgentScheduledJobsPanel agentId="ag-1" />);
+      await userEvent.click(screen.getByRole("button", { name: "Edit nightly report" }));
+      expect(screen.getByLabelText("Repeat every")).toHaveValue(90);
+      expect(screen.getByLabelText("Unit")).toHaveTextContent("seconds");
+      expect(screen.getByText("Runs: Every 90 seconds")).toBeInTheDocument();
+      const name = screen.getByLabelText("Name");
+      await userEvent.clear(name);
+      await userEvent.type(name, "Service check");
+      await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      expect(mockedUpdate).toHaveBeenCalledWith("tok", "ag-1", "job-00000001", { title: "Service check" });
+    });
+
     it("opens with the routine's values and sends only what changed", async () => {
       state.payload = { jobs: [job()] };
       mockedUpdate.mockResolvedValue(job({ message: "run the weekly report" }));
