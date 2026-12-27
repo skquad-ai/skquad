@@ -256,10 +256,12 @@ func ValidateBuiltinPolicy(name string, policy json.RawMessage) []string {
 			"approvalWaitSeconds": requireApprovalWait,
 		}
 	case BuiltinToolWebFetch:
+		// ADR-0033: the tool gateway fetches, and whether a private
+		// address is allowed is set on the web resource's grant
+		// (allow_private_network), not here.
 		allowed = map[string]func(string, json.RawMessage) []string{
-			"timeoutSeconds":      requirePositiveInt,
-			"maxBytes":            requirePositiveInt,
-			"allowPrivateNetwork": requireBool,
+			"timeoutSeconds": requirePositiveInt,
+			"maxBytes":       requirePositiveInt,
 		}
 	case BuiltinToolWebSearch:
 		allowed = map[string]func(string, json.RawMessage) []string{
@@ -397,14 +399,6 @@ func requirePositiveInt(key string, val json.RawMessage) []string {
 	}
 	if n <= 0 {
 		return []string{fmt.Sprintf("%s must be a positive integer", key)}
-	}
-	return nil
-}
-
-func requireBool(key string, val json.RawMessage) []string {
-	var b bool
-	if err := json.Unmarshal(val, &b); err != nil {
-		return []string{fmt.Sprintf("%s must be a boolean", key)}
 	}
 	return nil
 }

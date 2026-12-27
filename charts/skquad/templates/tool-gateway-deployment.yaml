@@ -55,10 +55,10 @@ spec:
               value: {{ printf ":%d" (int .Values.toolGateway.port) | quote }}
             - name: SKQUAD_TOOL_GATEWAY_ENABLED
               value: {{ .Values.toolGateway.enabledRuntime | quote }}
-            # ADR-0033: the web_search tool runs here. Same Secret and keys
-            # as the api-server's; optional, so a duckduckgo-only (keyless)
-            # install never waits on a missing Secret. Never given to agent
-            # pods.
+            # ADR-0033: the web_search tool runs here, the only component
+            # given the provider keys (Secret apiServer.search.secretName).
+            # Optional, so a duckduckgo-only (keyless) install never waits on
+            # a missing Secret. Never given to agent pods.
             - name: SKQUAD_SEARCH_BRAVE_API_KEY
               valueFrom:
                 secretKeyRef:

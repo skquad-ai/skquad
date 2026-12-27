@@ -338,10 +338,10 @@ setting overrides it.
   deployment kill switch for subagents alone.
 - `apiServer.search.secretName` (default `skquad-search-keys`),
   `apiServer.search.braveApiKey`, `apiServer.search.perplexityApiKey`
-  (default `""`): web search provider keys for the control-plane search
-  proxy (`SKQUAD_SEARCH_BRAVE_API_KEY` /
-  `SKQUAD_SEARCH_PERPLEXITY_API_KEY` on the api-server only — never agent
-  pods). Inline values render a chart-managed Secret (dev only); for GitOps,
+  (default `""`): web search provider keys. The tool gateway runs
+  `web_search` and is the only component that gets them
+  (`SKQUAD_SEARCH_BRAVE_API_KEY` / `SKQUAD_SEARCH_PERPLEXITY_API_KEY`; never
+  the api-server or agent pods). Inline values render a chart-managed Secret (dev only); for GitOps,
   leave them empty and manage a SealedSecret named `search.secretName` with
   keys `brave-api-key` and/or `perplexity-api-key`. The default provider
   (duckduckgo) needs no key, so both refs are `optional: true`.
