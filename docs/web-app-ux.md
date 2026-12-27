@@ -251,7 +251,10 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
 1. **Create a squad:** a name and a mission.
 2. **Add an agent:** a name, a role, and its AI model, with an optional
    fallback model ([ADR-0010](adr/0010-ai-model-binding.md)). The model list
-   holds the models the user may use.
+   holds the models the user may use. If the list is empty, members see
+   how to request access. Platform admins can open AI models and Users in
+   separate tabs to check the provider, model and grants. A primary model
+   is required before the agent can be created.
 3. The agent's identity and gateway key are created with it. The agent is
    then ready for tasks and chat.
 
