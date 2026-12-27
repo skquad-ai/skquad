@@ -53,7 +53,7 @@ attempting a crippled translation of it.
 
 | Host-based agent today | skquad governed equivalent | Way-of-working change |
 |---|---|---|
-| `exec` on lab host (worktrees, npm/go) | `exec` in pod, `full` flavor (Node 22, Go 1.26) | Disposable pod, no host state; anything needing a host shell stays with the host-based agent or the SRE |
+| `exec` on lab host (worktrees, npm/go) | `exec` in pod, `full` flavor (Node 22, Go 1.27) | Disposable pod, no host state; anything needing a host shell stays with the host-based agent or the SRE |
 | `kubectl` read/logs/describe | `skquad-k8s-mcp` (granted, ns-scoped) | Parity, granted per-agent |
 | `kubectl apply` / direct gitops edits | **git resource write grant** → branch+PR to GitOps repo; repo-side policy checks | Imperative apply → declarative PR; ArgoCD only applier |
 | `gh` CLI: PRs, checks, comments | `github-rest` resource (scoped PAT ceiling) | `rest_call`; ceiling-enforced, every call audited |
