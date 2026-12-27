@@ -10,6 +10,10 @@ ARG GO_VERSION=1.26.12
 # are ansible-core builtins — no extra collection.
 ARG ANSIBLE_CORE_VERSION=2.21.5
 ARG COMMUNITY_GENERAL_VERSION=13.5.0
+# 2026-12-28: the collection is now built from the GitHub source (see the
+# collection-src stage), pinned by the commit the 13.5.0 tag points at —
+# content-addressed, immune to tag moves and galaxy outages.
+ARG COMMUNITY_GENERAL_COMMIT=bbe4fa1a88a60db1000e18982849b4c54fa84fe0
 
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS build
 ARG TARGETARCH
@@ -26,15 +30,32 @@ ENV CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH
 RUN go build -trimpath -ldflags="-s -w" \
       -o /out/skquad-terminal-service ./cmd/terminal
 
+# galaxy.ansible.com 503s took down Images runs 801-802 (`ansible-galaxy
+# collection install` against galaxy). The collection is therefore built
+# from the GitHub source instead — no galaxy call at build time. The
+# python slim base below has no git, so the clone happens in this
+# throwaway stage.
+FROM alpine:3.22 AS collection-src
+ARG COMMUNITY_GENERAL_COMMIT
+RUN apk add --no-cache git \
+ && git init -q /cg \
+ && cd /cg \
+ && git remote add origin https://github.com/ansible-collections/community.general \
+ && git fetch -q --depth 1 origin "${COMMUNITY_GENERAL_COMMIT}" \
+ && git checkout -q FETCH_HEAD
+
 # Ansible layer: pinned venv + pinned collections, built in a throwaway
 # stage so the runtime only ever sees the final artifacts.
 FROM python:3.14-slim-bookworm AS ansible
 ARG ANSIBLE_CORE_VERSION
 ARG COMMUNITY_GENERAL_VERSION
+COPY --from=collection-src /cg /tmp/cg
 RUN python -m venv --copies /opt/ansible-venv \
  && /opt/ansible-venv/bin/pip install --no-cache-dir "ansible-core==${ANSIBLE_CORE_VERSION}" \
- && /opt/ansible-venv/bin/ansible-galaxy collection install \
-      "community.general==${COMMUNITY_GENERAL_VERSION}" -p /opt/ansible/collections \
+ && /opt/ansible-venv/bin/ansible-galaxy collection build /tmp/cg --output-path /tmp \
+ && /opt/ansible-venv/bin/ansible-galaxy collection install --no-deps \
+      "/tmp/community-general-${COMMUNITY_GENERAL_VERSION}.tar.gz" -p /opt/ansible/collections \
+ && rm -rf /tmp/cg /tmp/community-general-*.tar.gz \
  && /opt/ansible-venv/bin/ansible-playbook --version | head -2
 
 # Runtime. NOTE (TG-11, 2026-10-09): the apply engine (internal/apply)
