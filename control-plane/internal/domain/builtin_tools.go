@@ -255,14 +255,6 @@ func ValidateBuiltinPolicy(name string, policy json.RawMessage) []string {
 			// owner's answer; the runtime defaults to 300 when unset.
 			"approvalWaitSeconds": requireApprovalWait,
 		}
-	case BuiltinToolWebFetch:
-		// ADR-0033: the tool gateway fetches, and whether a private
-		// address is allowed is set on the web resource's grant
-		// (allow_private_network), not here.
-		allowed = map[string]func(string, json.RawMessage) []string{
-			"timeoutSeconds": requirePositiveInt,
-			"maxBytes":       requirePositiveInt,
-		}
 	case BuiltinToolWebSearch:
 		allowed = map[string]func(string, json.RawMessage) []string{
 			"timeoutSeconds": requirePositiveInt,
@@ -294,7 +286,11 @@ func ValidateBuiltinPolicy(name string, policy json.RawMessage) []string {
 		// policy keys yet. The empty allow-set means only "{}" validates;
 		// any key is rejected so a future key can be pinned deliberately.
 		allowed = map[string]func(string, json.RawMessage) []string{}
-	case BuiltinToolRead, BuiltinToolWrite, BuiltinToolEdit, BuiltinToolApplyPatch:
+	case BuiltinToolWebFetch, BuiltinToolRead, BuiltinToolWrite, BuiltinToolEdit, BuiltinToolApplyPatch:
+		// web_fetch: ADR-0033, the tool gateway fetches, and whether a
+		// private address is allowed is set on the web resource's grant
+		// (allow_private_network), not here.
+		//
 		// S-279: reads and writes share the same policy shape. For reads,
 		// timeoutSeconds bounds the file read and maxBytes caps the
 		// returned content so one read cannot flood the model context.

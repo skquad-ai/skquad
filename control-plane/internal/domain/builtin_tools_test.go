@@ -102,6 +102,41 @@ func TestFileToolsPolicyRejectsUnknownKeys(t *testing.T) {
 	}
 }
 
+// web_fetch takes the same two policy keys as the file tools (S-519
+// shares the switch case). allowPrivateNetwork lives on the web
+// resource's grant since ADR-0033, so the tool policy refuses it.
+func TestWebFetchPolicyKeys(t *testing.T) {
+	t.Parallel()
+	for _, policy := range []string{`{}`, `{"timeoutSeconds": 30, "maxBytes": 262144}`} {
+		if errs := ValidateBuiltinPolicy(BuiltinToolWebFetch, json.RawMessage(policy)); len(errs) != 0 {
+			t.Fatalf("web_fetch %s: valid policy rejected: %v", policy, errs)
+		}
+	}
+	cases := []struct {
+		policy string
+		want   string
+	}{
+		{`{"allowPrivateNetwork": true}`, "allowPrivateNetwork"},
+		{`{"timeoutSeconds": 0}`, "positive"},
+		{`{"maxBytes": "big"}`, "integer"},
+	}
+	for _, tc := range cases {
+		errs := ValidateBuiltinPolicy(BuiltinToolWebFetch, json.RawMessage(tc.policy))
+		if !containsSubstring(errs, tc.want) {
+			t.Fatalf("web_fetch %s: expected error containing %q, got %v", tc.policy, tc.want, errs)
+		}
+	}
+}
+
+func containsSubstring(errs []string, want string) bool {
+	for _, e := range errs {
+		if strings.Contains(e, want) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestFileToolsUnknownToolRejected(t *testing.T) {
 	t.Parallel()
 	errs := ValidateBuiltinPolicy("delete_everything", json.RawMessage(`{}`))
