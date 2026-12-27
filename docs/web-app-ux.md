@@ -84,18 +84,22 @@ page header.
 The dashboard opens with four cards: Users (admins only), Squads,
 Agents (with running and in-error counts) and Cost over a date range
 (presets: this month, which is the default, last month, last 30 days, year
-to date, or a custom range; the whole platform for admins). The same range drives the Daily usage chart (its axis is the range,
-clipped to today) and the cost on each agent card. Daily usage
-lists every squad or agent in scope: series with no usage in the window are
-named under the chart, and past eight series the smallest fold into
-"Other". Chart colours are the `--series-1..8` tokens, a palette checked for
-colour-vision deficiency, muted in dark mode. Squad headings show the agent
-count; the Resources section is gone (Settings → Resources lists them).
+to date, or a custom range; the whole platform for admins).
 
-Below the cards, the dashboard shows platform health
-([ADR-0026](adr/0026-platform-health-surface.md)): items that need
-attention, the platform services with their status, and storage (database
-and agent memory).
+**Needs attention** and **Platform services** summarize platform health
+([ADR-0026](adr/0026-platform-health-surface.md)). Clear checks stay folded.
+Open either summary for the full list. A newly flagged check or unhealthy
+service opens its section automatically.
+
+**Current activity** shows live agent statuses and current tasks for one
+squad at a time. Choose a squad to switch the list, or follow a link to
+the squad or an agent. On a phone, Daily usage sits below the activity list.
+
+The date range drives **Daily usage** and provider costs. The chart lists
+every squad or agent in scope. Series with no usage appear below the chart.
+Past eight series, the smallest fold into “Other”. Chart colours use the
+`--series-1..8` tokens, a palette checked for colour-vision deficiency and
+muted in dark mode. Provider status, storage and recent errors appear below.
 
 ### 3.2 Inbox
 
