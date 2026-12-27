@@ -3,9 +3,9 @@
 // S-397 (UI v3): squads as cards in the same 348px grid as the agent cards.
 // Each card shows the team mark, name, owner, mission, agent count with
 // one status dot per agent, and the month-to-date cost.
-// The list is GET /squads (admins: ?all=true), joined by id to GET
-// /dashboard for agents and owner names and to GET /dashboard/usage for
-// cost; all three share the same scope.
+// GET /dashboard includes squads shared with the viewer, agents and owner
+// names. GET /squads (admins: ?all=true) supplies full details including
+// missions for owned squads. GET /dashboard/usage supplies the costs.
 //
 // S-426: a filter bar like the Agents page: search (name, mission, owner),
 // status (Active, Idle, Error, with counts) and owner.
@@ -42,7 +42,8 @@ export default function SquadsPage() {
   const squads = useApi<Squad[]>(isAdmin ? "/squads?all=true" : "/squads");
   const dashboard = useApi<DashboardPayload>("/dashboard");
   const usage = useApi<DashboardUsagePayload>("/dashboard/usage?days=30");
-  const items = squads.data ?? [];
+  const error = squads.error || dashboard.error;
+  const loaded = !squads.loading && !dashboard.loading && !error;
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<SquadStatusFilter>("all");
@@ -51,6 +52,11 @@ export default function SquadsPage() {
     () => new Map((dashboard.data?.squads ?? []).map((sq) => [sq.id, sq])),
     [dashboard.data],
   );
+  const items = useMemo(() => {
+    const visible = new Map<string, Squad>(dashSquads);
+    for (const squad of squads.data ?? []) visible.set(squad.id, squad);
+    return [...visible.values()];
+  }, [dashSquads, squads.data]);
   const directory = useMemo(
     () => buildSquadDirectory(items, dashSquads, user?.id, { query, status, ownerId }),
     [items, dashSquads, user?.id, query, status, ownerId],
@@ -69,13 +75,13 @@ export default function SquadsPage() {
     <>
       <div className="section-head">
         <h1 className="page-title" style={{ margin: 0 }}>
-          Squads <span className="page-count">{squads.data ? items.length : ""}</span>
+          Squads <span className="page-count">{loaded ? items.length : ""}</span>
         </h1>
         <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
           + New squad
         </button>
       </div>
-      {squads.error ? <div className="notice error">{squads.error}</div> : null}
+      {error ? <div className="notice error">{error}</div> : null}
       {items.length > 0 ? (
         <div className="directory-toolbar">
           <label className="directory-search">
@@ -119,7 +125,7 @@ export default function SquadsPage() {
       {items.length > 0 && directory.squads.length === 0 ? (
         <EmptyState title="No squads match" hint="Try another search, status or owner." />
       ) : null}
-      {!squads.loading && items.length === 0 ? (
+      {loaded && items.length === 0 ? (
         <EmptyState
           title="No squads yet"
           hint="A squad owns agents and a board, kept apart from other squads. Create one to get started."
@@ -136,6 +142,7 @@ export default function SquadsPage() {
               key={squad.id}
               squad={squad}
               dash={dashSquads.get(squad.id)}
+              shared={!isAdmin && !!squad.owner_id && squad.owner_id !== user?.id}
               ownerName={ownerNameFor(squad, dashSquads.get(squad.id), user?.id)}
               myInitials={initialsFor(user?.name, user?.email)}
               costLabel={
@@ -165,6 +172,7 @@ export default function SquadsPage() {
 function SquadCard({
   squad,
   dash,
+  shared,
   ownerName,
   myInitials,
   costLabel,
@@ -172,6 +180,7 @@ function SquadCard({
 }: {
   readonly squad: Squad;
   readonly dash: DashboardSquad | undefined;
+  readonly shared: boolean;
   readonly ownerName: string;
   readonly myInitials: string;
   readonly costLabel?: string;
@@ -198,7 +207,7 @@ function SquadCard({
         </span>
       </span>
       <p className={mission ? "squad-card-mission" : "squad-card-mission is-empty"}>
-        {mission || "No mission set"}
+        {mission || (shared ? "Shared with you" : "No mission set")}
       </p>
       <span className="squad-card-foot">
         <span className="squad-card-count">

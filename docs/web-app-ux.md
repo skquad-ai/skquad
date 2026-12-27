@@ -95,7 +95,9 @@ count; the Resources section is gone (Settings → Resources lists them).
 Below the cards, the dashboard shows platform health
 ([ADR-0026](adr/0026-platform-health-surface.md)): items that need
 attention, the platform services with their status, and storage (database
-and agent memory).
+and agent memory). **Blocked tasks** opens the Squads directory, which
+includes squads the user owns and squads they can read through a grant.
+Platform admins see all squads.
 
 ### 3.2 Inbox
 
