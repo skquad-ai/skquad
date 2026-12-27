@@ -564,15 +564,15 @@ Semantics = today's BT-6 `web_fetch`, relocated:
 
 - GET only; ≤ 3 redirects, SSRF re-check each hop; dial-time IP pin
   (defeats DNS rebinding); block loopback/RFC1918/CGNAT/link-local/metadata/
-  IPv6 ULA unless `allowPrivateNetwork` (which requires an `internal`-class
-  registration).
+  IPv6 ULA unless the grant sets `allow_private_network` (which requires an
+  `internal`-class registration).
 - html → readable text, `maxBytes` truncation, timeout.
 - The control plane keeps `POST /api/v1/tools/web_fetch` as a thin façade:
   it checks the platform flag, the agent's grant and the URL's shape, then
   forwards the call here. It has no fetch of its own
   ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md) D5).
 - Registration: platform admin registers the system `web` endpoint with a
-  ceiling (rate, maxBytes, allowPrivateNetwork=false). Granting it to an
+  ceiling (rate, max_bytes, allow_private_network=false). Granting it to an
   agent reproduces today's behavior — explicitly, with an audit trail.
 - With [ADR-0023](adr/0023-per-agent-builtin-tool-grants.md)
   (migration 0076), the system-web grant follows the agent's `web_fetch`
