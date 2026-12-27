@@ -2,7 +2,7 @@
 # TG-6 browser-service (docs/tg6-browser-protocol.md).
 #
 # Base: official Playwright image (Chromium + deps preinstalled). Keep the tag
-# equal to the playwright-core version in package-lock.json (now 1.65.2).
+# equal to the playwright-core version in package-lock.json (now 1.66.1).
 # A mismatch does NOT fail the launch (BROWSER_EXECUTABLE pins the bundled
 # Chromium explicitly); it silently runs an older Chromium than the client
 # expects. While Chromium runs without its sandbox (S-375), Chromium patch
@@ -13,7 +13,7 @@
 # with a digest present it is not used to resolve. On a bump, take the new
 # index digest with:
 #   skopeo inspect --raw docker://mcr.microsoft.com/playwright:<tag> | sha256sum
-ARG BASE_IMAGE=mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+ARG BASE_IMAGE=mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
 
 # ---------- build: compile TypeScript (needs dev deps) ----------
 FROM ${BASE_IMAGE} AS build

@@ -116,7 +116,7 @@ export const CHROMIUM_NO_CRASHPAD = '--disable-crashpad-for-testing';
 
 /**
  * S-375: Playwright's own --enable-features list (playwright-core
- * chromiumSwitches.ts, 1.65). Chromium honours only the LAST
+ * chromiumSwitches.ts, 1.65 to 1.66.1). Chromium honours only the LAST
  * --enable-features switch, and Playwright puts its own before ours, so
  * CHROMIUM_FEATURES must repeat this list or these features silently turn
  * off. Re-check on every Playwright upgrade; the real-Chromium test
