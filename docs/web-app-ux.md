@@ -61,6 +61,8 @@ top bar.
 
 The top bar's bell opens notifications (`/notifications`). The user menu
 holds About (`/about`, with the version and build) and Sign out.
+**Delete all** also removes read notifications hidden by **Unread only**.
+The confirmation explains this scope when the filter is active.
 
 The Squads page and the Agents directory share one filter bar:
 
@@ -69,8 +71,9 @@ The Squads page and the Agents directory share one filter bar:
   errored, Active if any is running, else Idle);
 - an owner picker.
 
-Both use one card grid (348 px columns, as many per row as fit). The
-dashboard, the squad Overview and the Agents directory share one agent card.
+Both use one card grid (348 px columns, as many per row as fit). Their
+costs cover the current UTC month from the first day through today.
+The dashboard, the squad Overview and the Agents directory share one agent card.
 A squad leader (an agent with a leader capability, set in the squad's
 Settings) has a Leader badge after its name on the card and in the agent
 page header.
@@ -108,6 +111,7 @@ answered approval leaves Unread. One nobody answers expires after the
 platform's approval expiry (48 hours by default, §3.8): its card reads
 Expired and it leaves Unread too. While an agent has an approval waiting,
 its status chip reads **Waiting for approval**.
+**Mark as Read** applies to selected unread messages across pages.
 
 ### 3.3 Squads
 
@@ -120,11 +124,17 @@ A squad has four tabs:
   Tasks are created, assigned and moved by drag and drop. A task opens its
   page (`/squads/{id}/tasks/{tid}`) with its description, assignee,
   result, history and the thread of its run.
+  If an image fails to attach after task creation, **Retry attachment**
+  resumes on the same task. Closing the dialog keeps the task.
+  Dropping a card on another card in the same column moves it to that
+  card's position. Agents pick up the first eligible To do task.
 - **Cost:** the squad's spend over time, by agent and model.
 - **Settings:** squad context, the board policy (leader capabilities per
   agent, daily reopen and unblock caps;
   [ADR-0016](adr/0016-agent-driven-board-transitions.md)), access grants for
-  other users, internet access, and the danger zone.
+  other users, internet access, and the danger zone. Saving the board policy applies the
+  edited fields and individual leader capabilities to the latest policy
+  fetched before the save.
 
 **Internet access** ([ADR-0029](adr/0029-agent-egress-proxy.md)) is the list
 of public hosts the squad's agents may reach through the platform's proxy:
@@ -167,6 +177,8 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
   thinking level with a spinner, until the turn's final reply. A sub-agent thread opens to the right of the chat; a drag handle
   resizes it (panel ≥ 320 px, chat ≥ 380 px, width remembered per browser).
   Task markers keep a Details button after the task is done.
+  Users can draft the next message while a send is pending. A successful
+  send clears only the submitted text and attachments.
   **Approval requests**
   ([ADR-0028](adr/0028-exec-risk-tiers.md)) sit in the thread where the
   agent asked: "<agent> asks to run a command" (or push to a repository,
@@ -206,6 +218,9 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
   one save bar, which pins to the bottom of the view only while there are
   unsaved changes; tools, grants and identity act immediately. The message
   queue and recent activity are collapsibles under Messages and activity.
+  **Default thinking** offers the levels of the selected primary model
+  before saving. It disappears when the model has no levels. Saving a
+  model change clears any override that the selected model cannot use.
   **Command access** (the squad owner changes it, under Built-in tools) sets how the exec tool runs commands: a Low / Medium / High
   switch with one line on what the chosen tier does, and the allowed
   commands, one per line (`go test *` allows further arguments). Tiers
@@ -220,8 +235,12 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
   Command access, Resources and Effective tools read-only ("Read-only:
   only the squad owner can change this."): no switches, Save, Grant
   access, Edit or Revoke.
+- **Workspace** shows the folder selected in the path bar. While a new
+  folder loads, the previous folder's files and actions are hidden.
 - **Memory:** a summary by source (tasks, chats, imported), search, a
   source filter, Add memories (squad owner only), and one card per memory.
+  In Add memories, choosing another file clears the previous selection
+  even if the replacement cannot be read.
   There are no review states in the UI. Delete (owner or platform admin)
   asks for a confirm that quotes the memory; the agent forgets it at once,
   and the audit log keeps the text, who deleted it and when.
@@ -248,10 +267,12 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
 
 ### 3.5 Creating squads and agents
 
-1. **Create a squad:** a name and a mission.
+1. **Create a squad:** a name and a mission. Escape closes the **From
+   template** menu and keeps the draft open.
 2. **Add an agent:** a name, a role, and its AI model, with an optional
    fallback model ([ADR-0010](adr/0010-ai-model-binding.md)). The model list
-   holds the models the user may use.
+   holds the models the user may use. If the list fails to load, **Retry**
+   keeps the draft open. An empty list explains how to request access.
 3. The agent's identity and gateway key are created with it. The agent is
    then ready for tasks and chat.
 
@@ -259,6 +280,8 @@ The agent page is at `/squads/{id}/agents/{agentId}`.
 
 Cost management shows money to 2 decimals. The daily cost chart
 lists every squad, agent, model or provider beside it, idle ones included.
+Agents with the same name in different squads have separate entries.
+
 For platform admins, Resource usage is a heatmap of calls per agent (rows)
 and resource (columns), both with full names and resource types spelled
 out. A ranked table follows: calls, agents, billing and cost. Both follow the page's date range (`/metering/resources?since=&until=`). The Budget
@@ -267,6 +290,9 @@ budget, and one Save for the whole tab: platform limits are written first,
 then user budgets.
 
 Cost appears only where a model or resource has pricing.
+Totals and the seven-day rate used for the monthly projection cover all
+visible squads. **My monthly budget** covers only squads the user owns.
+Its projection uses their average daily spend so far this month.
 
 ### 3.7 Audit trail
 
@@ -286,6 +312,8 @@ squad selected, or choose one of their squads on the audit page.
   - **Deleted entities:** shown as "A deleted agent" (etc.) with a copy-ID action. No ids are printed.
   - **Detail drawer:** a row opens it on the right (Escape closes it), with the sentence, names, decision code, risk tier, action and the raw metadata behind a disclosure.
   - **Load older events:** fetches the next page by cursor and appends it.
+    It stays available when filters leave a batch empty and an older
+    page is still available.
   - **Data:** filtering and paging run on the control plane (`GET /audit?paged=1`, `GET /squads/{id}/audit?paged=1`). Against an older control plane, the page filters the latest 100 events in the browser and says so.
   - **Scope:** squad owners pick one of their squads first.
 
@@ -329,14 +357,16 @@ page, and `/settings/resources…` redirects to the same location under
     "Unassigned"): model, context window bar, "Price per 1M · in / out",
     supports ("Tools · Vision" or "Text only"), and "Used by" (agent names,
     fallback bindings marked). The data comes from
-    `GET /ai-models?include=usage`.
+    `GET /ai-models?include=usage`. In the editor, clearing **Display name**
+    restores the model name. Clearing **Long-context threshold** resets it to zero.
 - **Resources** (`/resources`) holds the resource registry (§3.9).
 - **Users** — every user appears after their first
   OIDC sign-in. Per user: **Make admin / Demote** (explicit confirm
   dialog, `(you)` marker, server-side last-admin guard surfaced as a
   readable message; changes audited as `user.role_changed`) and
   **Manage models** (per-user AI model grants; removals in use by running
-  agents require an explicit force retry).
+  agents require an explicit force retry). The checklist stays disabled
+  until the current grants load each time the dialog opens.
 - **Permissions** — three counters
   (waiting for you, active standing grants, expiring within 14 days), then
   **Access requests**: the owner and admin queues merged, newest first, with
@@ -412,6 +442,8 @@ Project workspaces.
 - Tools merges built-in and registered tools: name (a Configure link to
   `/resources/tools/{toolId}`), what it does, granted to, and
   state. The list folds to six rows behind "Show all N tools".
+  Registration and editing accept an optional JSON object or array for
+  the manifest. Saving a registered tool keeps that structure intact.
 - MCP servers have no Add (they are registered through the API). They show
   how many tools await review and link to the approval page.
 - The old per-type URLs (`/resources/{type}`) redirect to that
@@ -442,7 +474,8 @@ registered tools keep the install/delete flow.
 | Agent chat | ✅ | ✅ (own) | ✅ (`talk` grant) |
 | Agent settings, tools and grants | read-only | ✅ (own) | — |
 | Squad settings and access grants | ✅ | ✅ (own) | — |
-| Cost | ✅ (all) | ✅ (own) | — |
+| Cost management summary | ✅ (all) | ✅ (own) | ✅ (`read` grant) |
+| Squad Cost tab | ✅ (all) | ✅ (own) | — |
 | Resources | ✅ | read-only | read-only |
 | AI models and providers | ✅ | read-only | read-only |
 | Audit trail | ✅ (all) | ✅ (own squads) | — |

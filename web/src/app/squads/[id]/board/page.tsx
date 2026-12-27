@@ -9,7 +9,7 @@ import { StatusChip } from "../../../../components/StatusChip";
 import { useApi } from "../../../../lib/useApi";
 import { useAuth } from "../../../../lib/auth";
 import { apiPatch, apiPost, apiUploadImage, type Agent, type BoardPayload, type Squad, type Task, type TaskStatus } from "../../../../lib/api";
-import { validateImageFile } from "../../../../lib/uploads";
+import { validateImageFile, type UploadRef } from "../../../../lib/uploads";
 import { formatRelativeTime, leaseState } from "../../../../lib/format";
 import { formatTaskRef } from "../../../../lib/taskRef";
 import { taskStatus } from "../../../../lib/status";
@@ -21,15 +21,9 @@ import {
 } from "../../../../lib/boardColumns";
 import { Select } from "../../../../components/Select";
 
-// S-304: the ids of a column's tasks in effective order — the
-// control-plane `position` field (lowest first = highest pickup
-// priority). Exported for tests.
-export function orderedIdsFor(status: TaskStatus, tasks: Task[]): string[] {
-  return tasks
-    .filter((t) => t.status === status)
-    .slice()
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-    .map((t) => t.id);
+// Use the same order for rendering and for subsequent drops before a poll.
+export function orderedIdsFor(status: TaskStatus, tasks: Task[], columnOrder: Record<string, string[]> = {}): string[] {
+  return orderedTasksFor(status, tasks, columnOrder).map((t) => t.id);
 }
 
 export function orderedTasksFor(status: TaskStatus, tasks: Task[], columnOrder: Record<string, string[]>): Task[] {
@@ -64,16 +58,13 @@ export default function SquadBoardPage() {
   const [addingTo, setAddingTo] = useState<TaskStatus | null>(null);
   const [configuring, setConfiguring] = useState(false);
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null);
-  // S-304: intra-column drag reordering. The card currently being
-  // dragged, and the column whose optimistic order we've mutated (so a
-  // failed PUT can be rolled back by the next board refresh).
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
-  // Optimistic per-column task order, keyed by status. Empty = use the
-  // server order. Cleared on every board refresh.
-  const [columnOrder, setColumnOrder] = useState<Record<string, string[]>>({});
+  // Optimistic order only applies to the board snapshot we reordered.
+  const [optimistic, setOptimistic] = useState<{ tasks: Task[]; order: Record<string, string[]> } | null>(null);
 
   const squad = (squads.data || []).find((s) => s.id === squadId);
   const tasks = board.data?.tasks || [];
+  const columnOrder = optimistic?.tasks === tasks ? optimistic.order : {};
   const agentItems = agents.data || [];
   const columns = visibleColumns(boardColumnsFromOperatingModel(squad?.operating_model));
   const agentName = (id?: string) =>
@@ -87,27 +78,40 @@ export default function SquadBoardPage() {
   // S-304: persist a column's new vertical order. The order IS the
   // pickup priority: the control plane claims the lowest-positioned
   // to-do task first (dependency-blocked tasks are still skipped). Optimistic — the
-  // UI already shows the new order; a failed PUT surfaces a notice and
+  // UI already shows the new order; a failed POST surfaces a notice and
   // the next poll restores the server truth.
   const [orderError, setOrderError] = useState("");
+  const orderWrites = useRef(new Map<TaskStatus, Promise<void>>());
   async function persistColumnOrder(status: TaskStatus, orderedIDs: string[]) {
+    // Each POST replaces the whole column. Send drops in order, even if
+    // the previous write failed, without blocking other columns or the UI.
+    const writes = orderWrites.current;
+    const previous = writes.get(status);
+    const send = () =>
+      apiPost<void>(`/squads/${squadId}/board/columns/${status}/order`, token, { task_ids: orderedIDs });
+    const request = previous ? previous.then(send, send) : send();
+    writes.set(status, request);
     try {
-      await apiPost(`/squads/${squadId}/board/columns/${status}/order`, token, { task_ids: orderedIDs });
+      await request;
     } catch (err) {
+      if (writes.get(status) !== request) return;
       setOrderError(err instanceof Error ? `${err.message} — column order reverted on next refresh` : "reorder failed");
+    } finally {
+      if (writes.get(status) === request) writes.delete(status);
     }
   }
 
-  // reorderWithinColumn moves the dragged task to the slot currently
-  // occupied by targetTaskId (before it), inside the same column.
+  // Measure the target slot before removal: moving up inserts before
+  // the target, moving down inserts after it. Empty space means last.
   function reorderWithinColumn(status: TaskStatus, draggedId: string, targetTaskId: string | null) {
-    const ids = orderedIdsFor(status, tasks);
+    const ids = orderedIdsFor(status, tasks, columnOrder);
     const from = ids.indexOf(draggedId);
-    if (from === -1) return;
+    const to = targetTaskId === null ? ids.length - 1 : ids.indexOf(targetTaskId);
+    if (from === -1 || to === -1 || from === to) return;
     ids.splice(from, 1);
-    const to = targetTaskId === null ? ids.length : Math.min(ids.length, Math.max(0, ids.indexOf(targetTaskId)) + 1);
     ids.splice(to, 0, draggedId);
-    setColumnOrder((prev) => ({ ...prev, [status]: ids }));
+    setOptimistic({ tasks, order: { ...columnOrder, [status]: ids } });
+    setOrderError("");
     void persistColumnOrder(status, ids);
   }
 
@@ -132,7 +136,7 @@ export default function SquadBoardPage() {
   // Extracted to the component level so the JSX callbacks stay within
   // the function-nesting limit (S2004).
   function onCardDrop(event: DragEvent<HTMLDivElement>, task: Task, status: TaskStatus) {
-    if (!draggingTaskId || draggingTaskId === task.id) return;
+    if (!draggingTaskId) return;
     event.preventDefault();
     event.stopPropagation();
     setDragOver(null);
@@ -364,57 +368,84 @@ export function TaskCreateModal({
   const [error, setError] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [createdTaskId, setCreatedTaskId] = useState("");
+  const [upload, setUpload] = useState<UploadRef | null>(null);
+  const taskLocked = busy || !!createdTaskId;
+
+  function close() {
+    if (busy) return;
+    // Closing after a partial success still needs to refresh the board.
+    if (createdTaskId) onCreated();
+    else onClose();
+  }
+
+  async function submit() {
+    if (busy || !title.trim()) return;
+    setBusy(true);
+    setError("");
+    let taskId = createdTaskId;
+    try {
+      // Each request commits independently. Resume at the first unfinished
+      // step so a retry can't create another task or upload the file twice.
+      if (!taskId) {
+        const created = await apiPost<Task>(`/squads/${squadId}/board/tasks`, token, {
+          title: title.trim(),
+          description: description.trim(),
+          assignee_agent_id: assignee,
+          status: targetStatus,
+        });
+        taskId = created.id;
+        setCreatedTaskId(taskId);
+      }
+      if (file) {
+        const up = upload ?? (await apiUploadImage("/uploads", token, file, `?squad_id=${encodeURIComponent(squadId)}`));
+        setUpload(up);
+        await apiPost(`/tasks/${taskId}/messages`, token, {
+          message: `📎 Screenshot attached: ${up.filename}`,
+          attachments: [up.id],
+        });
+      }
+      onCreated();
+    } catch (err) {
+      const fallback = taskId ? "Could not attach the image." : "Could not create the task.";
+      setError(err instanceof Error ? err.message : fallback);
+      setBusy(false);
+    }
+  }
 
   return (
-    <Modal title={`New task → ${columnLabel}`} onClose={onClose} wider>
+    <Modal title={`New task → ${columnLabel}`} onClose={close} wider>
       <ModalForm
         busy={busy}
         error={error}
-        submitLabel="Create task"
+        submitLabel={createdTaskId ? "Retry attachment" : "Create task"}
         submitDisabled={title.trim() === ""}
-        onCancel={onClose}
-        onSubmit={async () => {
-          setBusy(true);
-          setError("");
-          try {
-            const created = await apiPost<Task>(`/squads/${squadId}/board/tasks`, token, {
-              title: title.trim(),
-              description: description.trim(),
-              assignee_agent_id: assignee,
-              // S-213: create lands directly in the target column (e.g.
-              // Backlog) — no create-then-move race an agent
-              // could win in between.
-              status: targetStatus,
-            });
-            // S-235: an attached image rides a thread message on the
-            // freshly created task (same flow as the task page's attach).
-            if (file && created?.id) {
-              const up = await apiUploadImage("/uploads", token, file, `?squad_id=${encodeURIComponent(squadId)}`);
-              await apiPost(`/tasks/${created.id}/messages`, token, {
-                message: `📎 Screenshot attached: ${up.filename}`,
-                attachments: [up.id],
-              });
-            }
-            onCreated();
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "create failed");
-            setBusy(false);
-          }
-        }}
+        onCancel={close}
+        onSubmit={submit}
       >
         <label className="field">
           <span>Title</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus placeholder="What needs doing?" />
+          <input
+            value={title}
+            disabled={taskLocked}
+            onChange={(e) => setTitle(e.target.value)}
+            autoFocus
+            placeholder="What needs doing?"
+          />
         </label>
         <label className="field">
           <span>Description</span>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
+          <textarea value={description} disabled={taskLocked} onChange={(e) => setDescription(e.target.value)} />
         </label>
         <label className="field">
           <span>Assignee</span>
           <Select
             value={assignee}
-            onChange={setAssignee}
+            disabled={taskLocked}
+            onChange={(id) => {
+              setAssignee(id);
+              if (!id) setFile(null);
+            }}
             options={[{ value: "", label: "— unassigned —" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]}
           />
           {agents.length === 0 ? <span className="field-hint">No agents in this squad yet.</span> : null}
@@ -425,6 +456,7 @@ export function TaskCreateModal({
           <span>Attachment</span>
           <input
             ref={fileInputRef}
+            disabled={busy || !assignee}
             type="file"
             accept="image/png,image/jpeg,image/gif,image/webp"
             style={{ display: "none" }}
@@ -438,6 +470,7 @@ export function TaskCreateModal({
                 return;
               }
               setError("");
+              setUpload(null);
               setFile(picked);
             }}
           />
@@ -445,7 +478,7 @@ export function TaskCreateModal({
             <button
               type="button"
               className="btn btn-sm"
-              disabled={assignee === ""}
+              disabled={busy || !assignee}
               onClick={() => fileInputRef.current?.click()}
               title={assignee === "" ? "Assign an agent first — attachments ride a thread message" : "Attach an image (png/jpg/gif/webp, ≤5 MB)"}
             >
@@ -457,6 +490,9 @@ export function TaskCreateModal({
             <span className="field-hint">Assign an agent to attach an image (attachments are delivered with the task).</span>
           ) : null}
         </div>
+        {createdTaskId && !busy ? (
+          <output className="notice">Task created. You can retry the attachment or close this dialog.</output>
+        ) : null}
       </ModalForm>
     </Modal>
   );

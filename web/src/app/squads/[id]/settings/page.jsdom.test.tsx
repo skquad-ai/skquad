@@ -10,6 +10,7 @@ const env = vi.hoisted(() => ({
   adminFetch: false,
   squads: [] as Record<string, unknown>[],
   policy: null as Record<string, unknown> | null,
+  freshPolicy: null as Record<string, unknown> | null,
   agents: [] as Record<string, unknown>[],
   gets: [] as string[],
   puts: [] as { path: string; body: unknown }[],
@@ -57,7 +58,7 @@ vi.mock("../../../../lib/auth", () => ({
 vi.mock("../../../../lib/api", () => ({
   apiGet: async (path: string) => {
     env.gets.push(path);
-    if (path.includes("/board-policy")) return env.policy;
+    if (path.includes("/board-policy")) return env.freshPolicy ?? env.policy;
     return {};
   },
   apiPut: async (path: string, _token: string, body: unknown) => {
@@ -93,6 +94,7 @@ import SquadSettingsPage from "./page";
 beforeEach(() => {
   env.user = { id: "u1" };
   env.adminFetch = false;
+  env.freshPolicy = null;
   env.squads = [{ id: "sq1", name: "Alpha", owner_id: "u1" }];
   env.policy = {
     raw: { reopen_cap_per_day: 5, unblock_cap_per_day: 5 },
@@ -133,9 +135,35 @@ describe("SquadSettingsPage board policy", () => {
       unblock_cap_per_day: 5,
       self_approve_default: false,
       leader_approval_allowed: true,
-      leader_grants: {},
     });
     expect(env.refreshes.some((p) => p.includes("/board-policy"))).toBe(true);
+  });
+
+  it("keeps another tab's cap, switches and grants when only the reopen cap changed locally", async () => {
+    env.agents = [{ id: "a1", name: "Lead" }];
+    render(<SquadSettingsPage />);
+    const cap = screen.getByLabelText("Reopen cap per day");
+    await userEvent.clear(cap);
+    await userEvent.type(cap, "2");
+    const fresh = {
+      reopen_cap_per_day: 5,
+      unblock_cap_per_day: 7,
+      self_approve_default: false,
+      leader_approval_allowed: true,
+      leader_grants: { a1: { can_prioritize: true, can_assign_others: false } },
+      future_setting: "preserved",
+    };
+    env.freshPolicy = { raw: fresh, effective: fresh };
+    await userEvent.click(screen.getByRole("button", { name: "Save board policy" }));
+    expect(env.puts[0].body).toEqual({ ...fresh, reopen_cap_per_day: 2 });
+  });
+
+  it("leaves inherited defaults unset when saving another field", async () => {
+    render(<SquadSettingsPage />);
+    await userEvent.click(screen.getByLabelText("Self-approve by default"));
+    env.freshPolicy = { ...env.policy, raw: { reopen_cap_per_day: null } };
+    await userEvent.click(screen.getByRole("button", { name: "Save board policy" }));
+    expect(env.puts[0].body).toEqual({ reopen_cap_per_day: null, self_approve_default: false });
   });
 
   it("S-294: save passes raw leader_grants through untouched", async () => {
@@ -345,7 +373,6 @@ describe("SquadSettingsPage leader grants (S-297)", () => {
     await vi.waitFor(() => expect(env.puts).toHaveLength(1));
     expect(env.puts[0].body).toEqual({
       reopen_cap_per_day: 5,
-      unblock_cap_per_day: 5,
       self_approve_default: true,
       leader_approval_allowed: false,
       some_future_policy_key: { keep: "me" },
@@ -353,6 +380,26 @@ describe("SquadSettingsPage leader grants (S-297)", () => {
       leader_grants: {
         "a-lead": { can_prioritize: false, can_assign_others: true },
         "a-work": { can_prioritize: true, can_assign_others: false },
+      },
+    });
+  });
+
+  it("merges capabilities individually when two tabs change the same agent", async () => {
+    env.agents = agents;
+    render(<SquadSettingsPage />);
+    await userEvent.click(screen.getByLabelText("Worker can prioritize"));
+    const raw = {
+      leader_grants: {
+        "a-work": { can_prioritize: false, can_assign_others: true },
+        "a-lead": { can_prioritize: true, can_assign_others: false },
+      },
+    };
+    env.freshPolicy = { ...env.policy, raw };
+    await userEvent.click(screen.getByRole("button", { name: "Save board policy" }));
+    expect(env.puts[0].body).toEqual({
+      leader_grants: {
+        "a-work": { can_prioritize: true, can_assign_others: true },
+        "a-lead": raw.leader_grants["a-lead"],
       },
     });
   });

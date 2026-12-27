@@ -201,17 +201,20 @@ function GrantDialog({
 }) {
   const { token } = useAuth();
   const allModels = useApi<AIModel[]>("/ai-models?status=active", 60000);
-  const granted = useApi<AIModel[]>(`/users/${user.id}/models`, 0);
+  // PUT replaces every grant. A cached answer from a previous dialog could silently revoke newer grants.
+  const granted = useApi<AIModel[]>(`/users/${user.id}/models`, 0, { requireFresh: true });
   const [desired, setDesired] = useState<string[] | null>(null);
   const [usage, setUsage] = useState<ModelUsageEntry[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const who = user.name || user.email;
 
-  const currentIds = granted.data ? grantedModelIds(granted.data) : [];
+  const ready = !granted.loading && !granted.error && Array.isArray(granted.data);
+  const currentIds = Array.isArray(granted.data) ? grantedModelIds(granted.data) : [];
   const effective = desired ?? currentIds;
   const diff = desired === null ? { added: [], removed: [] } : grantDiff(currentIds, desired);
   const dirty = diff.added.length + diff.removed.length > 0;
+  const canSave = ready && dirty && !busy;
 
   function toggle(modelId: string) {
     setDesired((d) => {
@@ -221,6 +224,7 @@ function GrantDialog({
   }
 
   async function save(force: boolean) {
+    if (!canSave) return;
     setBusy(true);
     setError("");
     try {
@@ -243,9 +247,11 @@ function GrantDialog({
   const footer = (
     <>
       <span className="entity-meta grant-summary">
-        {dirty
-          ? `${diff.added.length} adding · ${diff.removed.length} removing`
-          : `${effective.length} of ${models.length} granted`}
+        {granted.loading && "Loading grants…"}
+        {ready &&
+          (dirty
+            ? `${diff.added.length} adding · ${diff.removed.length} removing`
+            : `${effective.length} of ${models.length} granted`)}
       </span>
       <button type="button" className="btn" onClick={onClose}>
         Cancel
@@ -253,7 +259,7 @@ function GrantDialog({
       <button
         type="button"
         className="btn btn-primary"
-        disabled={!dirty || busy || granted.loading}
+        disabled={!canSave}
         onClick={() => {
           save(false);
         }}
@@ -266,14 +272,21 @@ function GrantDialog({
   return (
     <Modal title={`Models for ${who}`} onClose={onClose} footer={footer}>
       <p className="modal-intro">{who} can choose these models for the agents in their squads.</p>
-      {granted.error ? <div className="notice error">{granted.error}</div> : null}
+      {!ready && !granted.loading ? (
+        <div className="notice error" role="alert">
+          <span>{granted.error || "Could not load model grants."}</span>{" "}
+          <button type="button" className="btn btn-sm" onClick={granted.refresh}>
+            Retry
+          </button>
+        </div>
+      ) : null}
       {allModels.error ? <div className="notice error">{allModels.error}</div> : null}
       {error ? (
         <div className="notice error" role="alert">
           {error}
         </div>
       ) : null}
-      {models.length === 0 && !allModels.loading ? (
+      {models.length === 0 && !allModels.loading && !allModels.error ? (
         <EmptyState title="No active AI models" hint="Register models under AI Models first." />
       ) : (
         <ul className="grant-list">
@@ -284,7 +297,7 @@ function GrantDialog({
                   type="checkbox"
                   checked={effective.includes(m.id)}
                   onChange={() => toggle(m.id)}
-                  disabled={busy}
+                  disabled={!ready || busy}
                 />
                 <span className="grant-name">{m.display_name || m.model_name}</span>
                 <span className="grant-id">{m.model_name}</span>

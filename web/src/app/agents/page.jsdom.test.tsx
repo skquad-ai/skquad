@@ -133,6 +133,19 @@ describe("AgentsPage", () => {
     expect(builder.querySelector(".agent-tile-spark")).not.toBeNull();
   });
 
+  it("requests enough days to include the first of the month on January 31", () => {
+    const days = ["2026-01-01", "2026-01-31"];
+    env.usage = {
+      days,
+      mtd_start: days[0],
+      by_agent: [{ id: "a1", points: [{ day: days[0], cost: 40 }, { day: days[1], cost: 2 }] }],
+    };
+    render(<AgentsPage />);
+    expect(env.paths).toContain("/dashboard/usage?days=31");
+    const builder = screen.getByRole("link", { name: /^builder/ });
+    expect(builder.querySelector(".agent-tile-cost")).toHaveTextContent("Jan$42.00");
+  });
+
   it("filters by status and shows how many agents each status has", async () => {
     const user = userEvent.setup();
     render(<AgentsPage />);

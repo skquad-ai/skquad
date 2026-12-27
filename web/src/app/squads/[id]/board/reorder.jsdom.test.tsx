@@ -3,7 +3,7 @@
 // position first). These tests cover the pure ordering helpers and the
 // drag-and-drop reorder wiring on the Board page.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { orderedIdsFor, orderedTasksFor } from "./page";
 import type { Task } from "../../../../lib/api";
 
@@ -24,6 +24,7 @@ const env = vi.hoisted(() => ({
   tasks: [] as unknown[],
   posts: [] as { path: string; body: unknown }[],
   postThrow: null as unknown,
+  firstPost: null as Promise<void> | null,
 }));
 
 vi.mock("../../../../lib/useApi", () => ({
@@ -44,6 +45,7 @@ vi.mock("../../../../lib/api", async (importOriginal) => {
     ...actual,
     apiPost: vi.fn(async (path: string, _token: string, body: unknown) => {
       env.posts.push({ path, body });
+      if (env.posts.length === 1 && env.firstPost) await env.firstPost;
       if (env.postThrow) throw env.postThrow;
       return {};
     }),
@@ -68,6 +70,7 @@ beforeEach(() => {
   env.tasks = [task("t1", "todo", 1), task("t2", "todo", 2), task("t3", "todo", 3)];
   env.posts = [];
   env.postThrow = null;
+  env.firstPost = null;
 });
 
 describe("ordering helpers (S-304)", () => {
@@ -105,6 +108,66 @@ describe("drag-and-drop reorder (S-304)", () => {
       effectAllowed: "",
     };
   }
+
+  function dropOnCard(from: string, to: string) {
+    const dataTransfer = makeDataTransfer();
+    const dragged = screen.getByText(`task ${from}`).closest(".task-card")!;
+    const target = screen.getByText(`task ${to}`).closest(".task-card")!;
+    fireEvent.dragStart(dragged, { dataTransfer });
+    fireEvent.dragOver(target, { dataTransfer });
+    fireEvent.drop(target, { dataTransfer });
+  }
+
+  it("promotes a card to the top and uses the displayed order for the next drop", async () => {
+    render(<SquadBoardPage />);
+    dropOnCard("t2", "t1");
+    expect(env.posts).toEqual([
+      { path: "/squads/s1/board/columns/todo/order", body: { task_ids: ["t2", "t1", "t3"] } },
+    ]);
+    expect(screen.getAllByText(/^task t/).map((link) => link.textContent)).toEqual(["task t2", "task t1", "task t3"]);
+    dropOnCard("t3", "t1");
+    await waitFor(() => expect(env.posts[1]?.body).toEqual({ task_ids: ["t2", "t3", "t1"] }));
+  });
+
+  it.each(["success", "failure"])("shows rapid drops while waiting for the first write (%s)", async (outcome) => {
+    const first = Promise.withResolvers<void>();
+    env.firstPost = first.promise;
+    render(<SquadBoardPage />);
+    dropOnCard("t2", "t1");
+    dropOnCard("t3", "t1");
+    expect(screen.getAllByText(/^task t/).map((link) => link.textContent)).toEqual(["task t2", "task t3", "task t1"]);
+    expect(env.posts).toHaveLength(1);
+
+    await act(async () => {
+      if (outcome === "failure") first.reject(new Error("superseded order failed"));
+      else first.resolve();
+    });
+    expect(env.posts.map((post) => post.body)).toEqual([
+      { task_ids: ["t2", "t1", "t3"] },
+      { task_ids: ["t2", "t3", "t1"] },
+    ]);
+    expect(screen.queryByText(/superseded order failed/)).toBeNull();
+  });
+
+  it("lets another column save while a reorder is pending", async () => {
+    const first = Promise.withResolvers<void>();
+    env.firstPost = first.promise;
+    env.tasks.push(task("b1", "backlog", 1), task("b2", "backlog", 2));
+    render(<SquadBoardPage />);
+    dropOnCard("t2", "t1");
+    dropOnCard("b2", "b1");
+    expect(env.posts[1]).toEqual({
+      path: "/squads/s1/board/columns/backlog/order",
+      body: { task_ids: ["b2", "b1"] },
+    });
+    await act(async () => first.resolve());
+  });
+
+  it("dropping a card on itself does not bubble into a column append", () => {
+    render(<SquadBoardPage />);
+    dropOnCard("t1", "t1");
+    expect(env.posts).toEqual([]);
+  });
 
   it("dropping a card onto a lower card in the same column persists the new order", async () => {
     render(<SquadBoardPage />);
@@ -161,13 +224,13 @@ describe("drag-and-drop reorder (S-304)", () => {
 
   it("reorder failure surfaces an error notice", async () => {
     env.postThrow = new Error("reorder rejected");
-    render(<SquadBoardPage />);
-    const cards = screen.getAllByText(/^task t/);
-    const dt = makeDataTransfer();
-    fireEvent.dragStart(cards[0].closest(".task-card")!, { dataTransfer: dt });
-    dt.setData("text/skquad-task-target", "t3");
-    fireEvent.drop(cards[2].closest(".task-card")!, { dataTransfer: dt });
-
+    const { rerender } = render(<SquadBoardPage />);
+    dropOnCard("t1", "t3");
     await waitFor(() => expect(screen.getByText(/reorder rejected/)).toBeInTheDocument());
+    expect(screen.getAllByText(/^task t/)[0]).toHaveTextContent("task t2");
+    // The next board fetch replaces the optimistic order.
+    env.tasks = [...env.tasks];
+    rerender(<SquadBoardPage />);
+    expect(screen.getAllByText(/^task t/)[0]).toHaveTextContent("task t1");
   });
 });

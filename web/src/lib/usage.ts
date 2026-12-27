@@ -107,8 +107,12 @@ export function pointValue(point: UsagePoint | undefined, mode: ChartMode): numb
   return mode === "cost" ? (point.cost ?? 0) : (point.tokens ?? 0);
 }
 
-export type ChartSegment = {
+type ChartSeries = {
+  key: string;
   name: string;
+};
+
+export type ChartSegment = ChartSeries & {
   color: string;
   value: number;
   offset: number;
@@ -122,8 +126,7 @@ export type ChartColumn = {
   segments: ChartSegment[];
 };
 
-export type ChartLegendEntry = {
-  name: string;
+export type ChartLegendEntry = ChartSeries & {
   color: string;
   /** The series' total over the window, shown beside its name. */
   total: number;
@@ -146,7 +149,7 @@ export type ChartModel = {
   all: ChartLegendEntry[];
 };
 
-type IndexedSeries = { name: string; byDay: Map<string, UsagePoint>; total: number };
+type IndexedSeries = ChartSeries & { byDay: Map<string, UsagePoint>; total: number };
 
 // splitSeries orders the series with usage into the ones drawn in their own
 // colour and the ones folded into "Other". Drawn series keep the server's
@@ -170,18 +173,21 @@ export function buildStackedChart(days: string[], series: UsageSeries[], mode: C
     const byDay = new Map<string, UsagePoint>();
     for (const p of s.points ?? []) byDay.set(p.day, p);
     const total = days.reduce((acc, day) => acc + pointValue(byDay.get(day), mode), 0);
-    return { name: s.name || s.id, byDay, total };
+    // Agent names can repeat across squads. Keep real series IDs in a
+    // separate key space from the synthetic Other group.
+    return { key: `series:${s.id}`, name: s.name || s.id, byDay, total };
   });
   const active = indexed.filter((s) => s.total > 0);
   const idle = indexed.filter((s) => s.total <= 0).map((s) => s.name);
   const { shown, folded } = splitSeries(active);
 
-  const legend: ChartLegendEntry[] = shown.map((s, i) => ({ name: s.name, color: seriesColor(i), total: s.total }));
-  const otherName = `Other (${folded.length})`;
+  const legend: ChartLegendEntry[] = shown.map(({ key, name, total }, i) => ({
+    key, name, color: seriesColor(i), total,
+  }));
+  const other = { key: "other", name: `Other (${folded.length})`, color: OTHER_COLOR };
   if (folded.length > 0) {
     legend.push({
-      name: otherName,
-      color: OTHER_COLOR,
+      ...other,
       total: folded.reduce((acc, s) => acc + s.total, 0),
       members: folded.map((s) => s.name),
     });
@@ -194,7 +200,7 @@ export function buildStackedChart(days: string[], series: UsageSeries[], mode: C
     shown.forEach((s, i) => {
       const value = pointValue(s.byDay.get(day), mode);
       if (value <= 0) return;
-      segments.push({ name: s.name, color: legend[i].color, value, offset: total });
+      segments.push({ key: s.key, name: s.name, color: legend[i].color, value, offset: total });
       total += value;
     });
     const parts = folded
@@ -202,7 +208,7 @@ export function buildStackedChart(days: string[], series: UsageSeries[], mode: C
       .filter((part) => part.value > 0);
     if (parts.length > 0) {
       const value = parts.reduce((acc, part) => acc + part.value, 0);
-      segments.push({ name: otherName, color: OTHER_COLOR, value, offset: total, parts });
+      segments.push({ ...other, value, offset: total, parts });
       total += value;
     }
     maxTotal = Math.max(maxTotal, total);
@@ -214,7 +220,7 @@ export function buildStackedChart(days: string[], series: UsageSeries[], mode: C
   folded.forEach((s) => colorOf.set(s, OTHER_COLOR));
   const all = [...indexed]
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
-    .map((s) => ({ name: s.name, color: colorOf.get(s) ?? "", total: s.total }));
+    .map((s) => ({ key: s.key, name: s.name, color: colorOf.get(s) ?? "", total: s.total }));
 
   return { columns, maxTotal, legend, hasData: maxTotal > 0, idle, all };
 }

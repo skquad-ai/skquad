@@ -212,6 +212,25 @@ describe("useApi", () => {
       expect(mockedGet).toHaveBeenCalledTimes(2);
     });
 
+    it("waits for fresh data when a form must not use a cached or in-flight answer", async () => {
+      mockedGet.mockResolvedValueOnce("cached");
+      const first = renderHook(() => useApi<string>("/grants"));
+      await waitFor(() => expect(first.result.current.data).toBe("cached"));
+      first.unmount();
+      let releaseOlder: (v: string) => void = () => {};
+      mockedGet.mockImplementationOnce(() => new Promise((r) => (releaseOlder = r)));
+      const other = renderHook(() => useApi<string>("/grants"));
+      let release: (v: string) => void = () => {};
+      mockedGet.mockImplementationOnce(() => new Promise((r) => (release = r)));
+      const editor = renderHook(() => useApi<string>("/grants", 0, { requireFresh: true }));
+      expect(editor.result.current).toMatchObject({ data: null, loading: true });
+      await act(async () => releaseOlder("older"));
+      expect(other.result.current.data).toBe("older");
+      expect(editor.result.current).toMatchObject({ data: null, loading: true });
+      await act(async () => release("current"));
+      expect(editor.result.current).toMatchObject({ data: "current", loading: false });
+    });
+
     it("shares one request between two readers of a path", async () => {
       let release: (v: string) => void = () => {};
       mockedGet.mockImplementationOnce(() => new Promise((r) => (release = r)));

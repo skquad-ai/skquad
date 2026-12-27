@@ -106,9 +106,18 @@ describe("buildAIModelPayload", () => {
     expect(payload).not.toHaveProperty("display_name");
   });
 
-  it("omits long_context_threshold_tokens when blank (PATCH: leave unchanged)", () => {
+  it("omits long_context_threshold_tokens when blank on create", () => {
     const payload = buildAIModelPayload(form({ long_context_threshold_tokens: "" }));
     expect(payload).not.toHaveProperty("long_context_threshold_tokens");
+  });
+
+  it("sends explicit defaults on edit, using the new trimmed model name", () => {
+    const values = form({ model_name: " beta ", display_name: "  ", long_context_threshold_tokens: "" });
+    expect(buildAIModelPayload(values, "edit")).toMatchObject({
+      model_name: "beta",
+      display_name: "beta",
+      long_context_threshold_tokens: 0,
+    });
   });
 
   it("names the offending rate when a pricing field is missing", () => {

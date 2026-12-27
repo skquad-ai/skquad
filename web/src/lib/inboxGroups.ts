@@ -136,15 +136,18 @@ export function toggleSelectAll(
   return allSelected ? new Set<string>() : new Set<string>(visibleIds);
 }
 
-// selectedUnreadIds returns the selected messages that are still
-// unread — the "Mark as Read" bulk action only needs to touch those.
+// Only the current page has message rows. Carry forward the unread status
+// of earlier selections, preferring fresh rows whenever we revisit a page.
 export function selectedUnreadIds(
   messages: readonly InboxMessage[],
   selected: ReadonlySet<string>,
+  previouslyUnread: ReadonlySet<string> = new Set(),
 ): string[] {
-  return messages
-    .filter((m) => selected.has(m.id) && isUnread(m.read_at))
-    .map((m) => m.id);
+  const visible = new Map(messages.map((m) => [m.id, m]));
+  return [...selected].filter((id) => {
+    const message = visible.get(id);
+    return message ? isUnread(message.read_at) : previouslyUnread.has(id);
+  });
 }
 
 // inboxPreview flattens the body into a single-line snippet and caps it

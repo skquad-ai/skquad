@@ -42,7 +42,7 @@ function SeriesList({ model, formatValue }: { readonly model: ChartModel; readon
   return (
     <ol className="chart-series-list" aria-label="Series totals">
       {model.all.map((entry) => (
-        <li key={entry.name} className={entry.total > 0 ? undefined : "is-idle"}>
+        <li key={entry.key} className={entry.total > 0 ? undefined : "is-idle"}>
           <span
             className="chart-swatch"
             style={entry.color ? { background: entry.color } : undefined}
@@ -138,7 +138,7 @@ export function BarChart({
               <g key={column.day}>
                 {column.segments.map((segment) => (
                   <rect
-                    key={`${column.day}-${segment.name}`}
+                    key={segment.key}
                     x={x}
                     y={yFor(segment.offset + segment.value)}
                     width={barW}
@@ -174,7 +174,7 @@ export function BarChart({
         <div className="chart-legend">
           {model.legend.map((entry) => (
             <span
-              key={`${entry.name}-${entry.color}`}
+              key={entry.key}
               className="chart-legend-item"
               title={entry.members ? entry.members.join(", ") : undefined}
             >

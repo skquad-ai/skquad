@@ -36,6 +36,7 @@ export function PromptTemplatePicker({
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +62,11 @@ export function PromptTemplatePicker({
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // The native dialog would otherwise cancel and discard the draft.
+      e.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
     };
     document.addEventListener("mousedown", onDocClick);
     document.addEventListener("keydown", onKey);
@@ -78,6 +83,7 @@ export function PromptTemplatePicker({
   return (
     <div className="template-picker" ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="btn btn-sm"
         aria-haspopup="menu"

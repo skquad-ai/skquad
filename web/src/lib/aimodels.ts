@@ -220,9 +220,9 @@ function parseNonNegativeInt(field: string, raw: string, allowEmpty: boolean): n
 // (decodeJSON DisallowUnknownFields — no extra keys). Critical contract
 // points: `long_context_threshold_tokens` is TOP-LEVEL (not inside
 // pricing), and pricing carries exactly the four per-1M rates.
-// display_name is omitted when blank so the backend default (= model_name)
-// applies; PATCH rejects an empty display_name outright.
-export function buildAIModelPayload(v: AIModelFormValues): Record<string, unknown> {
+// POST defaults blank fields on the server. PATCH leaves omitted fields
+// unchanged and rejects an empty display_name, so send the defaults explicitly.
+export function buildAIModelPayload(v: AIModelFormValues, mode: "create" | "edit" = "create"): Record<string, unknown> {
   const providerId = (v.provider_id ?? "").trim();
   if (providerId === "") throw new Error("provider_id is required");
   const modelName = (v.model_name ?? "").trim();
@@ -252,12 +252,12 @@ export function buildAIModelPayload(v: AIModelFormValues): Record<string, unknow
     pricing,
   };
   const displayName = (v.display_name ?? "").trim();
-  if (displayName !== "") {
-    payload.display_name = displayName;
+  if (displayName !== "" || mode === "edit") {
+    payload.display_name = displayName || modelName;
   }
   const threshold = parseNonNegativeInt("long_context_threshold_tokens", v.long_context_threshold_tokens, true);
-  if (threshold !== undefined) {
-    payload.long_context_threshold_tokens = threshold;
+  if (threshold !== undefined || mode === "edit") {
+    payload.long_context_threshold_tokens = threshold ?? 0;
   }
   return payload;
 }

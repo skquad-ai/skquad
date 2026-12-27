@@ -251,6 +251,8 @@ function ImportDialog({
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const readId = useRef(0);
+  const [reading, setReading] = useState(false);
 
   const effectiveItems: MemoryImportItem[] =
     items.length > 0 ? items : splitMemoryText(draft).map((content) => ({ content, tags: ["migrated"] }));
@@ -258,9 +260,17 @@ function ImportDialog({
   const batchId = makeBatchId(orText(sourceName, "manual"));
 
   async function onFile(file: File) {
+    // A replacement immediately supersedes the old batch, even when the
+    // new file fails to load. A later file or manual edit wins the race.
+    const id = ++readId.current;
+    setItems([]);
+    setSourceName("");
+    setReading(true);
+    setMessage("");
     setIsError(false);
     try {
       const text = await file.text();
+      if (id !== readId.current) return;
       const parsed = parseMemoryFile(file.name, text);
       if (parsed.error) {
         setIsError(true);
@@ -272,8 +282,11 @@ function ImportDialog({
       setDraft("");
       setMessage(`Loaded ${plural(parsed.items.length, "item")} from ${file.name}.`);
     } catch {
+      if (id !== readId.current) return;
       setIsError(true);
       setMessage(`Could not read ${file.name}.`);
+    } finally {
+      if (id === readId.current) setReading(false);
     }
   }
 
@@ -308,7 +321,7 @@ function ImportDialog({
       <button
         type="button"
         className="btn btn-primary"
-        disabled={busy || validationError !== ""}
+        disabled={busy || reading || validationError !== ""}
         onClick={() => void importBatch()}
       >
         {busy ? "Adding…" : `Add ${effectiveItems.length} ${itemNoun}`}
@@ -327,9 +340,12 @@ function ImportDialog({
         <textarea
           aria-label="Memory entries to import"
           rows={9}
+          disabled={busy}
           value={draft}
           placeholder={"The user prefers UTC timestamps.\n\nThe project deploys through ArgoCD, never kubectl apply."}
           onChange={(e) => {
+            readId.current++;
+            setReading(false);
             setDraft(e.target.value);
             setItems([]);
             setSourceName("");
@@ -338,12 +354,13 @@ function ImportDialog({
         />
       </label>
       <div className="memory-import-file">
-        <button type="button" className="btn btn-sm" onClick={() => fileRef.current?.click()}>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => fileRef.current?.click()}>
           Load a file
         </button>
         <span className="field-hint">.txt, .md, or .json (a list of strings, or {"{\"items\": [...]}"})</span>
         <input
           ref={fileRef}
+          disabled={busy}
           type="file"
           aria-label="Memory file"
           accept=".txt,.md,.json,text/plain,application/json"

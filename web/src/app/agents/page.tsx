@@ -20,6 +20,7 @@ import {
   agentCardFigures,
   buildAgentDirectory,
   costCaption,
+  DIRECTORY_USAGE_PATH,
   seriesById,
   type AgentBucketFilter,
 } from "../../lib/directory";
@@ -44,7 +45,7 @@ const BUCKETS: { id: AgentBucketFilter; label: string }[] = [
 
 export default function AgentsPage() {
   const dashboard = useApi<DashboardPayload>("/dashboard", POLL_MS);
-  const usage = useApi<DashboardUsagePayload>("/dashboard/usage?days=30", POLL_MS);
+  const usage = useApi<DashboardUsagePayload>(DIRECTORY_USAGE_PATH, POLL_MS);
   const [query, setQuery] = useState("");
   const [bucket, setBucket] = useState<AgentBucketFilter>("all");
   const [squadId, setSquadId] = useState("");
@@ -189,8 +190,10 @@ export default function AgentsPage() {
         <AgentFormModal
           title={`New agent in ${creatingIn.name}`}
           submitLabel="Create agent"
-          models={myModels.data ?? []}
+          models={myModels.data}
           modelsLoading={myModels.loading || (!myModels.data && !myModels.error)}
+          modelsError={myModels.error}
+          onRetryModels={myModels.refresh}
           flavors={parseAgentFlavors(flavors.data)}
           onClose={() => setCreatingIn(null)}
           onSubmit={async (values) => {

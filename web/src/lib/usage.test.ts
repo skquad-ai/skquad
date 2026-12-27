@@ -70,8 +70,8 @@ describe("buildStackedChart", () => {
     const model = buildStackedChart(days, [alpha, beta], "tokens");
     expect(model.columns[2].segments).toHaveLength(1); // only Beta
     expect(model.legend).toEqual([
-      { name: "Alpha", color: seriesColor(0), total: 40 },
-      { name: "Beta", color: seriesColor(1), total: 25 },
+      { key: "series:a", name: "Alpha", color: seriesColor(0), total: 40 },
+      { key: "series:b", name: "Beta", color: seriesColor(1), total: 25 },
     ]);
   });
 
@@ -87,9 +87,9 @@ describe("buildStackedChart", () => {
     const quiet = series("q", "Quiet", [point(days[0], 0, 0)]);
     const model = buildStackedChart(days, [alpha, quiet, beta], "tokens");
     expect(model.all).toEqual([
-      { name: "Alpha", color: seriesColor(0), total: 40 },
-      { name: "Beta", color: seriesColor(1), total: 25 },
-      { name: "Quiet", color: "", total: 0 },
+      { key: "series:a", name: "Alpha", color: seriesColor(0), total: 40 },
+      { key: "series:b", name: "Beta", color: seriesColor(1), total: 25 },
+      { key: "series:q", name: "Quiet", color: "", total: 0 },
     ]);
   });
 
@@ -117,6 +117,16 @@ describe("buildStackedChart", () => {
     expect(model.columns).toEqual([]);
     expect(model.maxTotal).toBe(0);
     expect(model.hasData).toBe(false);
+  });
+
+  it("keeps a real series distinct from the folded group even when both are called Other", () => {
+    const many = Array.from({ length: SERIES_SLOTS }, (_, i) => series(`s${i}`, "Agent", [point(days[0], 1, 0)]));
+    many.push(series("other", "Other (2)", [point(days[0], 10, 0)]));
+    const model = buildStackedChart(days, many, "tokens");
+    const keys = model.legend.map((entry) => entry.key);
+    expect(new Set(keys).size).toBe(SERIES_SLOTS);
+    expect(model.columns[0].segments.map((segment) => segment.key)).toEqual(keys);
+    expect(new Set(model.all.map((entry) => entry.key)).size).toBe(many.length);
   });
 
   it("indexes by day string, not array position", () => {

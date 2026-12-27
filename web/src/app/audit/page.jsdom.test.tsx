@@ -200,6 +200,20 @@ describe("audit log (admin)", () => {
     expect(screen.queryByRole("button", { name: "Load older events" })).toBeNull();
   });
 
+  it("can continue past empty batches until the server runs out of cursors", async () => {
+    const user = userEvent.setup();
+    env.audit = { entries: [], next_cursor: "cur-1" };
+    env.apiGet.mockResolvedValueOnce({ entries: [], next_cursor: "cur-2" })
+      .mockResolvedValueOnce({ entries: [CHANGE], next_cursor: "" });
+    render(<AuditPage />);
+    expect(screen.getByText("No matches in this batch")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Load older events" }));
+    await user.click(await screen.findByRole("button", { name: "Load older events" }));
+    expect(env.apiGet.mock.calls[1][0]).toContain("cursor=cur-2");
+    await screen.findByText("Changed the settings of", { exact: false });
+    expect(screen.queryByRole("button", { name: "Load older events" })).toBeNull();
+  });
+
   it("surfaces a failed Load older", async () => {
     const user = userEvent.setup();
     env.audit = { entries: [MATCH], next_cursor: "cur-1" };

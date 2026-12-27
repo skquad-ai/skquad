@@ -4734,6 +4734,11 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-19 — Month-to-date cost in both directories (#1136)
+
+- Request 31 rolling days for the Agents and Squads cards. This includes day one of every UTC month and retains activity from the preceding month.
+- Updated `web/src/lib/directory.ts`, the Agents and Squads pages and their tests, and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/directory.test.ts src/app/agents/page.jsdom.test.tsx src/app/squads/page.jsdom.test.tsx` passed all 45 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. Two existing warnings remain in the Agents tests and Squads page. `git diff --check` passed.
 ## 2026-12-20 — Separate navigation, settings pages and preferences
 
 - Group the menu by Work, Governance and Admin. Remember sidebar collapse, provide phone navigation with More and the theme switch, and keep squad owners' scoped audit link.
@@ -4741,6 +4746,98 @@ D
 - Updated AppShell, the menu and breadcrumb helpers, route handlers, settings panels, resources, audit navigation, tests, globals.css, web README and web-app-ux §§2 and 3.8.
 - Ran Vitest in UTC (173 files, 2,510 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked both roles and themes, drawer keyboard behaviour, persistence and 17 route and role combinations in Playwright.
 - Moved inherited inline styles from the AI models, Users and Resources pages into the existing notice, field and resource sections of globals.css. The 102 focused tests, targeted ESLint, production build and 10 Playwright layout checks passed.
+## 2026-12-19 — Retry failed model lookups in New agent (#1120)
+
+- New agent offers an in-place retry when model loading fails. Only a successful empty list shows the grant instructions.
+- Updated `AgentForm`, its jsdom suite, the Agents, squad overview and squad agents pages, and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/components/AgentForm.jsdom.test.tsx src/app/agents/page.jsdom.test.tsx src/app/squads/[id]/page.jsdom.test.tsx` passed all 41 tests. `git diff --check` passed.
+- ESLint passed on the changed files using a separate TypeScript 6 API because the parser rejects TypeScript 7.
+
+## 2026-12-19 — Retry task attachments without creating another task
+
+- Keep the returned task ID after creation. Retry a failed upload on that task and reuse a successful upload if only the thread post failed. Closing the dialog refreshes the board. (#1121)
+- Updated `docs/web-app-ux.md`, `app/squads/[id]/board/page.jsdom.test.tsx`, `app/squads/[id]/board/page.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/[id]/board` passed all 18 tests. `git diff --check` passed.
+
+## 2026-12-19 — Explain the scope of Delete all in filtered notifications
+
+- Describe hidden read notifications in the confirmation when Unread only is active. Keep the exact count in the unfiltered view. (#1122)
+- Updated `docs/web-app-ux.md`, `app/notifications/page.jsdom.test.tsx`, `app/notifications/page.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/notifications/page.jsdom.test.tsx` passed all 22 tests. `git diff --check` passed.
+
+## 2026-12-19 — Preserve chat drafts during pending sends
+
+- Track edits made during a send, including retyping the same message. Clear only the submitted draft and the attachments included in that request. (#1123)
+- Updated `docs/web-app-ux.md`, `app/squads/[id]/agents/[agentId]/page.jsdom.test.tsx`, `app/squads/[id]/agents/[agentId]/page.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/[id]/agents/[agentId]/page.jsdom.test.tsx` passed all 186 tests. `git diff --check` passed.
+
+## 2026-12-19 — Mark selected inbox messages as read across pages
+
+- Keep track of selected unread messages when paging. Prefer the latest visible read state when revisiting a page. (#1124)
+- Updated `docs/web-app-ux.md`, `app/inbox/page.jsdom.test.tsx`, `app/inbox/page.tsx`, `lib/inboxGroups.ts`.
+- From `web`, `vitest run --maxWorkers=1 src/app/inbox/page.jsdom.test.tsx src/lib/inboxGroups.test.ts` passed all 60 tests. `git diff --check` passed.
+
+## 2026-12-19 — Wait for fresh grants before editing model access (#1129)
+
+- Manage models waits for a fresh grant list on every open and offers Retry if loading fails. Existing grants survive additions.
+- Updated the Settings page, `useApi`, both jsdom suites and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/app/settings/page.jsdom.test.tsx src/lib/useApi.jsdom.test.tsx` passed all 55 tests. `git diff --check` passed.
+- ESLint using a separate TypeScript 6 API found the same four existing warnings as the base revision. The parser rejects TypeScript 7.
+
+## 2026-12-19 — Keep workspace listings in sync with folder navigation (#1125)
+
+- Ignore stale listings, errors and wake-up retries. Refresh the current folder after file operations.
+- Updated `WorkspaceExplorer.tsx`, `WorkspaceExplorer.jsdom.test.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'WorkspaceExplorer.jsdom.test.tsx'` passed all 32 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
+
+## 2026-12-19 — Personal budget scope (#1127)
+
+- Use the owner’s spend and average daily rate this month for the personal budget card. The overall cost and projection still include shared squads.
+- Updated `web/src/lib/costs.ts`, `costCards.test.ts` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/costCards.test.ts src/lib/costs.test.ts src/app/costs/page.jsdom.test.tsx` passed all 38 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. `git diff --check` passed.
+
+## 2026-12-19 — Clear replaced memory files before parsing new input (#1128)
+
+- Discard the previous file and batch name on replacement and ignore file reads superseded by typing or a newer selection.
+- Updated `AgentMemoryPanel.tsx`, `AgentMemoryPanel.jsdom.test.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'AgentMemoryPanel.jsdom.test.tsx'` passed all 19 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
+
+## 2026-12-19 — Preserve unrelated board policy edits on save
+
+- Read the latest policy before saving and apply only locally edited fields and per-agent capabilities. Preserve inherited defaults and changes already saved in another tab. (#1130)
+- Updated `docs/web-app-ux.md`, `app/squads/[id]/settings/page.jsdom.test.tsx`, `app/squads/[id]/settings/page.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/[id]/settings/page.jsdom.test.tsx` passed all 26 tests. `git diff --check` passed.
+
+## 2026-12-19 — Daily cost chart identity (#1131)
+
+- Keep same-named agents in separate rows and remove their bars and rows when the grouping changes. The chart uses series IDs and a distinct key for Other.
+- Updated `web/src/lib/usage.ts`, `BarChart.tsx`, usage and Costs page tests and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/usage.test.ts src/components/BarChart.test.tsx src/app/costs/page.jsdom.test.tsx src/app/dashboard/page.jsdom.test.tsx` passed all 64 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. `git diff --check` passed.
+
+## 2026-12-19 — Keep registered tool manifests as structured JSON (#1132)
+
+- Share manifest parsing between registration and editing. Send objects or arrays and recover JSON text previously saved as strings.
+- Updated `resourceManifest.ts`, `ResourceRegistryPanel.tsx`, `ResourceRegistryPanel.jsdom.test.tsx`, `app/settings/resources/tools/[toolId]/page.tsx`, `app/settings/resources/tools/[toolId]/page.jsdom.test.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'src/app/settings/resources/tools/[toolId]/page.jsdom.test.tsx' 'ResourceRegistryPanel.jsdom.test.tsx'` passed all 34 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
+
+## 2026-12-19 — Persist the displayed task priority after a board drop
+
+- Use the displayed target position for both upward and downward moves. Ignore self-drops and serialize rapid saves within each column while allowing other columns to update. (#1133)
+- Updated `docs/web-app-ux.md`, `app/squads/[id]/board/page.tsx`, `app/squads/[id]/board/reorder.jsdom.test.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/[id]/board` passed all 18 tests. `git diff --check` passed.
+
+## 2026-12-19 — Keep the squad draft open when Escape closes the template menu
+
+- Consume Escape while the template menu is open and return focus to its trigger. Leave the surrounding dialog open with the current draft. (#1134)
+- Updated `docs/web-app-ux.md`, `app/squads/page.jsdom.test.tsx`, `components/PromptTemplatePicker.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/page.jsdom.test.tsx` passed all 17 tests. `git diff --check` passed.
+
+## 2026-12-19 — Keep older audit events reachable after empty filtered batches
+
+- Keep the pagination control when an empty batch has a next cursor. Show the final empty state only after reaching the end of the search. (#1135)
+- Updated `docs/web-app-ux.md`, `app/audit/page.jsdom.test.tsx`, `app/audit/page.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/audit/page.jsdom.test.tsx` passed all 14 tests. `git diff --check` passed.
+
 ## 2026-12-19 — Refresh organization prompt history after saving (#1137)
 
 - Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
@@ -4752,6 +4849,20 @@ D
 - Updated the control-plane dead-letter filter docs, memory and Postgres stores, shared window tests, web diagnostics helpers and tests, and the API and web UX docs.
 - Focused `go test -p 2` storage and HTTP tests and `go vet -p 2 ./...` passed. The standard Postgres fixture skipped without a test URL. The four storage cases also passed against an isolated PostgreSQL 17 messages table. All 22 failures in a Windows `go test -p 2 ./...` run reproduced on the unchanged control plane.
 - In `web`, `npm test -- --maxWorkers=1 src/lib/diagnostics.test.ts src/components/DiagnosticsPanel.jsdom.test.tsx src/lib/inbox.test.ts` passed all 27 tests. ESLint passed using the TypeScript 6 API because typescript-eslint rejects 7.0.
+
+## 2026-12-19 — Update thinking levels when the draft model changes (#1140)
+
+- Agent settings now show the draft primary model’s thinking levels and default. Saving clears an incompatible override and leaves inherited defaults unset.
+- Updated the agent profile page, its jsdom suite and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/app/squads/[id]/agents/[agentId]/page.jsdom.test.tsx src/lib/thinking.test.ts src/lib/agentView.test.ts` passed all 207 tests. `git diff --check` passed.
+- ESLint using a separate TypeScript 6 API found the same two React hook errors and one unused helper warning as the base revision. The parser rejects TypeScript 7.
+
+## 2026-12-19 — Reset cleared display names and long-context thresholds (#1141)
+
+- Clearing the display name and long-context threshold in Edit model now sends the model name and zero. Registration still uses the server defaults.
+- Updated the Settings page, `aimodels`, their tests and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/app/settings/page.jsdom.test.tsx src/lib/aimodels.test.ts` passed all 90 tests. `git diff --check` passed.
+- ESLint using a separate TypeScript 6 API found the same four existing warnings as the base revision. The parser rejects TypeScript 7.
 
 ## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
 - Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
@@ -5035,3 +5146,9 @@ D
 - Commands: local `docker build` of the full image (green); image checks: `ansible-galaxy collection list` shows community.general 13.5.0, zypper modules present, MANIFEST.json present. Note: `collection install` without `--no-deps` still contacts galaxy ("Process install dependency map") — caught locally.
 - Result: image builds with galaxy fully down. Runtime layers unchanged (venv + collections copied as before).
 - Next: CI (both arches), review, merge; then a green Images run.
+## 2026-12-28 01:49 ACDT — S-520 Web: Ethan0007's bug fixes #1142–#1160 in one merge (Claude Code)
+
+- Merged 18 of Ethan0007's web bug-fix PRs unchanged: #1142–#1150, #1152–#1160 (issues #1120–#1136, #1140, #1141). Resolved only WORKLOG.md and docs/web-app-ux.md conflicts, keeping both sides.
+- Checked each PR on current main: its new or changed tests fail without the fix and pass with it (every PR, 1–6 failing tests before).
+- Held back for Ross: #1151 (adds a seconds unit to the routine interval) and #1162 (the Squads page lists squads shared with the viewer).
+- Full web suite 177 files, 2,594 tests passed in UTC and in Australia/Adelaide; `tsc --noEmit` clean; `next build` passed.

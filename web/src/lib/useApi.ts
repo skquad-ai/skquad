@@ -31,6 +31,8 @@ import { useAuth } from "./auth";
 export type UseApiOptions = {
   readonly resetOnPathChange?: boolean;
   readonly revalidateKey?: string;
+  /** Wait for a new read on mount or path change, even if a cached or pending read exists. */
+  readonly requireFresh?: boolean;
 };
 
 type TaggedState<T> = ApiState<T> & { path: string; errorStatus: number };
@@ -57,7 +59,8 @@ export function useApi<T>(
   const authed = mode === "oidc" ? !!user : !!token;
   const identity = mode === "oidc" ? user?.id ?? "" : token;
   const key = path && authed ? apiCacheKey(identity, path) : "";
-  const [state, setState] = useState<TaggedState<T>>(() => initialState<T>(path, key));
+  const requireFresh = options.requireFresh ?? false;
+  const [state, setState] = useState<TaggedState<T>>(() => initialState<T>(path, requireFresh ? "" : key));
   const [tick, setTick] = useState(0);
   // Only the newest load may set state: an older, slower answer is dropped.
   const latest = useRef(0);
@@ -76,7 +79,7 @@ export function useApi<T>(
         setState({ data: null, loading: true, error: "", path, errorStatus: 0 });
         return;
       }
-      const cached = readApiCache<T>(key);
+      const cached = requireFresh ? undefined : readApiCache<T>(key);
       if (cached !== undefined) {
         setState((prev) =>
           prev.path === path && prev.data !== null
@@ -86,7 +89,11 @@ export function useApi<T>(
       }
       const id = ++latest.current;
       try {
-        const data = await fetchShared<T>(key, () => apiGet<T>(path, mode === "oidc" ? "" : token), force);
+        const data = await fetchShared<T>(
+          key,
+          () => apiGet<T>(path, mode === "oidc" ? "" : token),
+          force || requireFresh,
+        );
         if (id !== latest.current) return;
         setState({ data, loading: false, error: "", path, errorStatus: 0 });
       } catch (err) {
@@ -100,7 +107,7 @@ export function useApi<T>(
         });
       }
     },
-    [path, key, authed, token, mode],
+    [path, key, authed, token, mode, requireFresh],
   );
 
   useEffect(() => {
@@ -120,11 +127,11 @@ export function useApi<T>(
   if (state.path !== path) {
     // The path changed and its first load has not landed: a cached answer
     // for the new path is right at once.
-    const cached = key ? readApiCache<T>(key) : undefined;
+    const cached = key && !requireFresh ? readApiCache<T>(key) : undefined;
     if (cached !== undefined) {
       return { data: cached, loading: false, error: "", errorStatus: 0, refresh };
     }
-    if (options.resetOnPathChange) {
+    if (requireFresh || options.resetOnPathChange) {
       return { data: null, loading: true, error: "", errorStatus: 0, refresh };
     }
   }

@@ -3,7 +3,7 @@
 // (name, up row, path bar), upload via input and drop, download,
 // create/rename/copy-paste/delete flows, and the asleep-agent notice.
 // S-443: one pane, no folder tree; each row carries its own actions.
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -112,6 +112,38 @@ describe("WorkspaceExplorer", () => {
     env.list = vi.fn().mockRejectedValue(new Error("agent has no running pod — wake it and try again"));
     rendered();
     expect(await screen.findByText(/no running pod/)).toBeTruthy();
+  });
+
+  it.each(["success", "error"])("ignores a late folder %s after returning to the root", async (result) => {
+    rendered();
+    await screen.findByText("beta.txt");
+    const pending = Promise.withResolvers<unknown>();
+    env.list.mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole("button", { name: "notes" }));
+    expect(env.list).toHaveBeenLastCalledWith("ag1", "tok", "notes");
+    expect(screen.queryByText("beta.txt")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "workspace" }));
+    await screen.findByText("beta.txt");
+    await act(async () => {
+      if (result === "error") pending.reject(new Error("notes unavailable"));
+      else pending.resolve({ entries: [{ ...entries[1], name: "child.txt" }] });
+    });
+    expect(screen.getByText("beta.txt")).toBeInTheDocument();
+    expect(screen.queryByText("child.txt")).not.toBeInTheDocument();
+    expect(screen.queryByText("notes unavailable")).not.toBeInTheDocument();
+  });
+
+  it("refreshes the current folder when a previous folder's upload finishes", async () => {
+    rendered();
+    await screen.findByText("beta.txt");
+    const upload = Promise.withResolvers<void>();
+    env.up.mockReturnValueOnce(upload.promise);
+    fireEvent.click(screen.getByRole("button", { name: "notes" }));
+    await screen.findByText("Up to workspace");
+    fireEvent.change(screen.getByLabelText("Upload files"), { target: { files: [new File(["x"], "gamma.md")] } });
+    fireEvent.click(screen.getByRole("button", { name: "workspace" }));
+    await act(async () => upload.resolve());
+    expect(env.list).toHaveBeenLastCalledWith("ag1", "tok", "");
   });
 
   it("opens a folder from its name, goes up from the up row and home from the path bar", async () => {

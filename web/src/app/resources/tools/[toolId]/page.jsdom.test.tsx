@@ -4,7 +4,7 @@
 // registered-tool inline edit: prefill, dirty gating, trimmed PATCH
 // payload, manifest JSON validation, read-only mode, and the delete
 // redirect.
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -196,10 +196,32 @@ describe("registry tool editing", () => {
       description: "gets weather",
       endpoint: "https://weather.example/api",
       auth_ref: "vault/weather",
-      manifest: JSON.stringify({ version: 1 }, null, 2),
+      manifest: { version: 1 },
     });
     expect(env.refresh).toHaveBeenCalled();
     expect(screen.getByText("Saved.")).toBeInTheDocument();
+  });
+
+  it("keeps a JSON array editable after a round trip through the registry", async () => {
+    const manifest = [{ version: 2 }];
+    const view = render(<ToolConfigPage />);
+    fireEvent.change(manifestBox(), { target: { value: JSON.stringify(manifest) } });
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(env.patchCalls[0].body).toMatchObject({ manifest });
+    view.unmount();
+    env.resource = registryTool(JSON.parse(JSON.stringify(env.patchCalls[0].body)));
+    render(<ToolConfigPage />);
+    await userEvent.type(screen.getByLabelText("Description"), " again");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(env.patchCalls[1].body).toMatchObject({ description: "gets weather again", manifest });
+  });
+
+  it("repairs a manifest stored as serialized JSON by older clients", async () => {
+    env.resource = registryTool({ manifest: '{"version":1}' });
+    render(<ToolConfigPage />);
+    await userEvent.type(screen.getByLabelText("Description"), " again");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(env.patchCalls[0].body).toMatchObject({ manifest: { version: 1 } });
   });
 
   it("blank manifest is omitted from the payload", async () => {
@@ -222,11 +244,11 @@ describe("registry tool editing", () => {
     expect(env.patchCalls).toHaveLength(0);
   });
 
-  it("non-object manifest is rejected with a readable message", async () => {
+  it.each(["42", "null"])("rejects a non-object manifest (%s) with a readable message", async (value) => {
     render(<ToolConfigPage />);
     const manifest = manifestBox();
     await userEvent.clear(manifest);
-    await userEvent.type(manifest, "42");
+    await userEvent.type(manifest, value);
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Manifest must be a JSON object or array");

@@ -222,6 +222,7 @@ export default function InboxPage() {
     new Set(),
   );
   const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
+  const [unreadAtPageChange, setUnreadAtPageChange] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   // S-239: server-side paging — 1-based page, page size (default 25)
@@ -282,6 +283,10 @@ export default function InboxPage() {
   );
   const visibleIds = useMemo(() => messages.map((m) => m.id), [messages]);
   const selectionSize = selectedIds.size;
+  const unreadSelection = useMemo(
+    () => selectedUnreadIds(messages, selectedIds, unreadAtPageChange),
+    [messages, selectedIds, unreadAtPageChange],
+  );
   const allVisibleSelected = allVisibleInSelection(visibleIds, selectedIds);
 
   // S-207: any filter change resets the selection so bulk actions can
@@ -370,7 +375,7 @@ export default function InboxPage() {
   // markRead keeps the nav badge in sync per message; there is no bulk
   // endpoint server-side, so we loop the single-message route.
   const doBulkMarkRead = useCallback(async () => {
-    const ids = selectedUnreadIds(messages, selectedIds);
+    const ids = unreadSelection;
     if (ids.length === 0) {
       setSelectedIds(new Set());
       return;
@@ -389,7 +394,7 @@ export default function InboxPage() {
       }
     }
     setSelectedIds(new Set());
-  }, [messages, selectedIds, markAttentionRead]);
+  }, [unreadSelection, markAttentionRead]);
 
   // S-207 bulk: delete the selected messages (confirm-gated).
   const doBulkDelete = useCallback(async () => {
@@ -505,7 +510,10 @@ export default function InboxPage() {
               page={page}
               pageSize={pageSize}
               total={total}
-              onPageChange={setPage}
+              onPageChange={(next) => {
+                setUnreadAtPageChange(new Set(unreadSelection));
+                setPage(next);
+              }}
               onPageSizeChange={changePageSize}
             />
           ) : null}

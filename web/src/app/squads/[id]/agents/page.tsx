@@ -80,8 +80,10 @@ export default function SquadAgentsPage() {
         <AgentFormModal
           title="New agent"
           submitLabel="Create agent"
-          models={myModels.data ?? []}
+          models={myModels.data}
           modelsLoading={myModels.loading}
+          modelsError={myModels.error}
+          onRetryModels={myModels.refresh}
           flavors={parseAgentFlavors(flavors.data)}
           onClose={() => setCreating(false)}
           onSubmit={async (values) => {

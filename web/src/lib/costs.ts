@@ -406,11 +406,11 @@ function projectionNote(projected: number, limit: number): string {
   return "projection is within the limit";
 }
 
-function limitCard({ summary, isAdmin, platform, money }: CostCardsInput, projected: number): CostCard {
+function limitCard({ summary, isAdmin, platform, money, today }: CostCardsInput, projected: number): CostCard {
   const label = isAdmin ? "Platform limit" : "My monthly budget";
   const limit = isAdmin ? platform?.platform_monthly_limit_usd : summary.budget?.monthly_budget_usd;
-  const spent = isAdmin ? (platform?.platform_mtd_cost ?? summary.mtd_cost) : summary.mtd_cost;
-  if (limit == null) {
+  const spent = isAdmin ? (platform?.platform_mtd_cost ?? summary.mtd_cost) : summary.budget?.mtd_cost;
+  if (limit == null || spent == null) {
     return {
       label,
       value: "No limit",
@@ -427,10 +427,13 @@ function limitCard({ summary, isAdmin, platform, money }: CostCardsInput, projec
       attention: true,
     };
   }
+  // The summary's seven-day rate includes shared squads. Only the owner's
+  // month-to-date spend is available for the personal budget projection.
+  const budgetProjection = isAdmin ? projected : projectedMonthCost(spent, undefined, today);
   return {
     label,
     value: wholeMoney(limit, money),
-    sub: `${money(limit - spent)} left · ${projectionNote(projected, limit)}`,
+    sub: `${money(limit - spent)} left · ${projectionNote(budgetProjection, limit)}`,
     meter: { pct: Math.min(100, pct), over: false },
   };
 }

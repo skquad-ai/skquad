@@ -9,6 +9,10 @@ import type { DashboardAgent, DashboardPayload, DashboardSquad } from "./dashboa
 import { agentStatus } from "./status";
 import type { DashboardUsagePayload, UsageSeries } from "./usage";
 
+// Cover the longest calendar month. A rolling window also keeps the
+// agent's last 14 activity days available across month boundaries.
+export const DIRECTORY_USAGE_PATH = "/dashboard/usage?days=31";
+
 // The directory filters on three buckets; every other status (paused,
 // stopped, …) counts as idle, exactly like the dashboard totals.
 export type AgentBucket = "running" | "idle" | "error";
