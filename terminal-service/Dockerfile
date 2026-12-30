@@ -35,7 +35,7 @@ RUN go build -trimpath -ldflags="-s -w" \
 # from the GitHub source instead — no galaxy call at build time. The
 # python slim base below has no git, so the clone happens in this
 # throwaway stage.
-FROM alpine:3.22 AS collection-src
+FROM alpine:3.25 AS collection-src
 ARG COMMUNITY_GENERAL_COMMIT
 RUN apk add --no-cache git \
  && git init -q /cg \
