@@ -98,6 +98,24 @@ describe("WorkspaceExplorer", () => {
     }
   });
 
+  it("gives up after 30 waking retries, about 90 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { AgentWakingError } = await import("../lib/workspaceApi");
+      env.list = vi.fn().mockRejectedValue(new AgentWakingError());
+      rendered();
+      expect(await screen.findByText("Waking the agent up…")).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(29 * 3000 + 100);
+      expect(screen.queryByText(/did not finish waking/)).toBeNull();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await screen.findByText(/did not finish waking/)).toBeTruthy();
+      // The first try plus 30 retries.
+      expect(env.list).toHaveBeenCalledTimes(31);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("S-473: shows Loading files… until the first listing arrives", async () => {
     let resolve: (v: unknown) => void = () => undefined;
     const listing = await env.list();

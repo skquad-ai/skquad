@@ -112,8 +112,10 @@ export function WorkspaceExplorer({
     async function load() {
       const request = ++latest;
       // WS-LEASE: an asleep agent answers 202 waking; poll-retry while
-      // the operator scales its pod up (~3s ticks, ~90s ceiling).
-      for (let attempt = 0; request === latest; attempt++) {
+      // the operator scales its pod up (~3s ticks, ~90s ceiling). A
+      // newer request (another folder, a refresh) ends this one.
+      let attempt = 0;
+      while (request === latest) {
         try {
           const listing = await listWorkspace(agentId, token, cwd);
           if (request !== latest) return;
@@ -134,6 +136,7 @@ export function WorkspaceExplorer({
             setWaking(true);
             setError("");
             await new Promise((resolve) => setTimeout(resolve, 3000));
+            attempt++;
             continue;
           }
           setEntries([]);

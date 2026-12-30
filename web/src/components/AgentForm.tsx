@@ -215,36 +215,14 @@ export function AgentFormModal({
           </output>
         ))}
         {!initial?.name ? (
-          <div className="field">
-            <label htmlFor="agent-form-model">Primary model</label>
-            <Select
-              id="agent-form-model"
-              value={aiModelId}
-              onChange={setAiModelId}
-              options={[
-                { value: "", label: modelsLoading ? "loading models…" : "— pick a model —" },
-                ...(models ?? []).map((m) => ({ value: m.id, label: modelLabel(m) })),
-              ]}
-            />
-            <span className="field-hint">
-              Required. The agent&apos;s access to the model is set up when it is created. You can
-              change the model or add a fallback later on the agent&apos;s Configuration tab.
-            </span>
-            {modelsError ? (
-              <span className="field-error" role="alert">
-                Could not load AI models.{" "}
-                <button type="button" className="btn btn-sm" onClick={onRetryModels}>
-                  Retry
-                </button>
-              </span>
-            ) : null}
-            {models?.length === 0 && !modelsLoading && !modelsError ? (
-              <span className="field-error" role="alert">
-                You have no granted AI models. Ask a platform admin to grant you one in Settings →
-                Users before creating an agent.
-              </span>
-            ) : null}
-          </div>
+          <PrimaryModelField
+            value={aiModelId}
+            onChange={setAiModelId}
+            models={models}
+            modelsLoading={modelsLoading}
+            modelsError={modelsError}
+            onRetryModels={onRetryModels}
+          />
         ) : null}
         {/* S-476: durable storage is a switch row like the agent page's
             Configuration tab; the size presets appear when it is on. */}
@@ -376,4 +354,55 @@ function buildAgentFormValues({
     ai_model_id: aiModelId,
     flavor,
   };
+}
+
+// The new-agent form's model picker. An agent's model changes later on
+// its Configuration tab, so editing hides this field.
+function PrimaryModelField({
+  value,
+  onChange,
+  models,
+  modelsLoading,
+  modelsError,
+  onRetryModels,
+}: {
+  readonly value: string;
+  readonly onChange: (id: string) => void;
+  readonly models?: AIModel[] | null;
+  readonly modelsLoading?: boolean;
+  readonly modelsError?: string;
+  readonly onRetryModels?: () => void;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor="agent-form-model">Primary model</label>
+      <Select
+        id="agent-form-model"
+        value={value}
+        onChange={onChange}
+        options={[
+          { value: "", label: modelsLoading ? "loading models…" : "— pick a model —" },
+          ...(models ?? []).map((m) => ({ value: m.id, label: modelLabel(m) })),
+        ]}
+      />
+      <span className="field-hint">
+        Required. The agent&apos;s access to the model is set up when it is created. You can
+        change the model or add a fallback later on the agent&apos;s Configuration tab.
+      </span>
+      {modelsError ? (
+        <span className="field-error" role="alert">
+          Could not load AI models.{" "}
+          <button type="button" className="btn btn-sm" onClick={onRetryModels}>
+            Retry
+          </button>
+        </span>
+      ) : null}
+      {models?.length === 0 && !modelsLoading && !modelsError ? (
+        <span className="field-error" role="alert">
+          You have no granted AI models. Ask a platform admin to grant you one in Settings →
+          Users before creating an agent.
+        </span>
+      ) : null}
+    </div>
+  );
 }
