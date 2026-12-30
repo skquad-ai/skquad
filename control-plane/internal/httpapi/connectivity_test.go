@@ -206,6 +206,38 @@ func TestS180ProviderTestUnknownProvider(t *testing.T) {
 
 // --- model round-trip test --------------------------------------------
 
+func TestProviderProbeVersionedPaths(t *testing.T) {
+	for _, tc := range []struct {
+		kind, base, wantPrefix string
+	}{
+		{"ollama", "", "/v1"},
+		{"ollama_chat", "/", "/v1"},
+		{"ollama", "/proxy/v1/", "/proxy/v1"},
+		{" OLLAMA_CHAT ", "/proxy/", "/proxy/v1"},
+		{"openai", "/proxy", "/proxy"},
+	} {
+		t.Run(tc.kind+tc.base, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != tc.wantPrefix+"/models" {
+					t.Errorf("unexpected model list path: %s", r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"data":[{"id":"local-model"}]}`))
+			}))
+			defer upstream.Close()
+
+			base := upstream.URL + tc.base
+			ids, err := fetchProviderModels(t.Context(), upstream.Client(), base, "", tc.kind)
+			require.NoError(t, err)
+			require.Equal(t, []string{"local-model"}, ids)
+
+			req, err := buildModelTestRequest(tc.kind, base, "", "local-model")
+			require.NoError(t, err)
+			require.Equal(t, tc.wantPrefix+"/chat/completions", req.URL.Path)
+		})
+	}
+}
+
 func TestS180ModelTestPongSuccess(t *testing.T) {
 	var gotBody map[string]any
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

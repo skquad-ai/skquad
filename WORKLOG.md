@@ -5152,3 +5152,10 @@ D
 - Checked each PR on current main: its new or changed tests fail without the fix and pass with it (every PR, 1–6 failing tests before).
 - Held back for Ross: #1151 (adds a seconds unit to the routine interval) and #1162 (the Squads page lists squads shared with the viewer).
 - Full web suite 177 files, 2,594 tests passed in UTC and in Australia/Adelaide; `tsc --noEmit` clean; `next build` passed.
+
+## 2026-12-29 19:41 UTC — control-plane: use Ollama v1 paths for provider checks (#1109)
+
+- Make the model list and chat test work with the same bare Ollama URL that LiteLLM uses for chat.
+- Updated `control-plane/internal/httpapi/connectivity.go` and `provider_models.go` to share URL construction. Added local HTTP regressions in `connectivity_test.go` and documented the base URL in `docs/llm-gateway.md`.
+- From `control-plane/`, ran `go test -count=1 -run 'TestProviderProbeVersionedPaths|TestFetchProviderModels|TestS180' ./internal/httpapi`, `go vet ./...` and `go test -count=1 ./...` with Go 1.26.12. Linux passed all three. The new path test failed on three inputs before the change. Formatting is clean.
+- On Windows, the focused tests and vet passed. The full run had 17 failures outside the provider checks. All 17 also reproduced on the unmodified revision across a full run and targeted repeats. No PostgreSQL or live model service was used.

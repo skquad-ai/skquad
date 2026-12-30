@@ -188,12 +188,18 @@ func (s *Server) applyStoredProvider(ctx context.Context, providerID, baseURL, a
 	return stored, baseURL, apiKey, kind, nil
 }
 
-// providerChatEndpoint validates the base URL and appends the given
-// OpenAI-compatible suffix, mirroring fetchProviderModels' URL rules.
-func providerChatEndpoint(baseURL, suffix string) (string, error) {
+// providerProbeEndpoint builds model-list and chat test URLs without changing
+// the base URL used by LiteLLM. Ollama and Anthropic accept bare bases there.
+func providerProbeEndpoint(kind, baseURL, suffix string) (string, error) {
 	trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if trimmed == "" {
 		return "", errors.New("provider has no base_url configured")
+	}
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "anthropic", "ollama", "ollama_chat":
+		if !strings.HasSuffix(trimmed, "/v1") {
+			trimmed += "/v1"
+		}
 	}
 	endpoint, err := url.Parse(trimmed + suffix)
 	if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.Host == "" {
@@ -229,13 +235,7 @@ func buildModelTestRequest(kind, baseURL, apiKey, model string) (*http.Request, 
 		return nil, err
 	}
 	if strings.EqualFold(strings.TrimSpace(kind), "anthropic") {
-		// Anthropic's canonical path is /v1/messages; tolerate bases
-		// that already end in /v1.
-		suffix := "/messages"
-		if !strings.HasSuffix(strings.TrimRight(strings.TrimSpace(baseURL), "/"), "/v1") {
-			suffix = "/v1/messages"
-		}
-		endpoint, err := providerChatEndpoint(baseURL, suffix)
+		endpoint, err := providerProbeEndpoint(kind, baseURL, "/messages")
 		if err != nil {
 			return nil, err
 		}
@@ -250,7 +250,7 @@ func buildModelTestRequest(kind, baseURL, apiKey, model string) (*http.Request, 
 		}
 		return req, nil
 	}
-	endpoint, err := providerChatEndpoint(baseURL, "/chat/completions")
+	endpoint, err := providerProbeEndpoint(kind, baseURL, "/chat/completions")
 	if err != nil {
 		return nil, err
 	}

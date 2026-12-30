@@ -139,6 +139,11 @@ LiteLLM stays invisible to users. The control plane owns the gateway's
 `model_list` (persisted via `store_model_in_db=true`; the ConfigMap
 `model_list` is intentionally empty).
 
+For `ollama` and `ollama_chat`, register the server root (for example
+`http://localhost:11434`) so LiteLLM can append its native API path. The
+control plane adds `/v1` for the model list and chat tests only. It preserves
+a reverse proxy path prefix and accepts an existing `/v1` suffix once.
+
 **Create (`POST /api/v1/ai-models`)** — fail-loud ordering:
 
 1. Validate pricing/fields, provider existence, duplicate name.
