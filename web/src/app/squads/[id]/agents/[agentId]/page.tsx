@@ -16,6 +16,7 @@ import { StatusChip } from "../../../../../components/StatusChip";
 import { LeaderBadge } from "../../../../../components/LeaderBadge";
 import { RuntimePresence } from "../../../../../components/RuntimePresence";
 import { activityRows, parseAuditPage } from "../../../../../lib/auditView";
+import { agentConfigSaveBlockers } from "../../../../../lib/agentConfigSave";
 import {
   DEFAULT_AGENT_STORAGE_SIZE,
   isValidStorageSize,
@@ -1727,10 +1728,6 @@ function AgentConfigPane({
 
   const changes = agentConfigChanges(saved, valuesToSave);
   const storageInvalid = values.storageEnabled && !isValidStorageSize(values.storageSize);
-  const turnBudgetInvalid =
-    values.turnBudget.trim() !== "" && (Number(values.turnBudget) < 1 || Number(values.turnBudget) > 512);
-  const chatBudgetInvalid =
-    values.chatBudget.trim() !== "" && (Number(values.chatBudget) < 2 || Number(values.chatBudget) > 128);
 
   async function saveAll() {
     setBusy(true);
@@ -1756,21 +1753,14 @@ function AgentConfigPane({
     setSavedNote("");
   }
 
-  const saveDisabled =
-    changes.length === 0 ||
-    busy ||
-    promptBlocked ||
-    storageInvalid ||
-    turnBudgetInvalid ||
-    chatBudgetInvalid ||
-    values.primary === "";
-  const saveBlockers = [
-    promptBlocked ? "Fix the prompt errors before saving." : "",
-    storageInvalid ? "Storage size is invalid." : "",
-    turnBudgetInvalid ? "Turn budget must be between 1 and 512." : "",
-    chatBudgetInvalid ? "Chat tool budget must be between 2 and 128." : "",
-    values.primary === "" ? "A primary model is required." : "",
-  ].filter(Boolean);
+  const saveBlockers = agentConfigSaveBlockers({
+    promptBlocked,
+    storageInvalid,
+    turnBudget: values.turnBudget,
+    chatBudget: values.chatBudget,
+    primary: values.primary,
+  });
+  const saveDisabled = changes.length === 0 || busy || saveBlockers.length > 0;
 
   // S-398 (UI v3): Settings as framed sections with a section index on the
   // left. S-416 brings it to the design board: Prompt, tools & grants as

@@ -5159,3 +5159,11 @@ D
 - Updated `control-plane/internal/httpapi/connectivity.go` and `provider_models.go` to share URL construction. Added local HTTP regressions in `connectivity_test.go` and documented the base URL in `docs/llm-gateway.md`.
 - From `control-plane/`, ran `go test -count=1 -run 'TestProviderProbeVersionedPaths|TestFetchProviderModels|TestS180' ./internal/httpapi`, `go vet ./...` and `go test -count=1 ./...` with Go 1.26.12. Linux passed all three. The new path test failed on three inputs before the change. Formatting is clean.
 - On Windows, the focused tests and vet passed. The full run had 17 failures outside the provider checks. All 17 also reproduced on the unmodified revision across a full run and targeted repeats. No PostgreSQL or live model service was used.
+
+## 2026-12-30 18:38 ACDT — S-521: Sonar web findings from the agent settings fixes
+
+- Sonar's main scan (1072eb50) reported 3 web issues that came in with #1230. Fixed all three. Behaviour is unchanged.
+- Agent page `AgentConfigPane` (cognitive complexity 18): the save checks moved to `web/src/lib/agentConfigSave.ts` (`agentConfigSaveBlockers`, `budgetOutOfRange`), with unit tests. Save stays disabled exactly when a blocker is listed, nothing changed, or a save is running.
+- `AgentFormModal` (17): the new-agent primary model picker is now its own `PrimaryModelField` component, with the same markup.
+- `WorkspaceExplorer` (misplaced loop counter): the waking retry is a `while` loop with an explicit attempt count. A new jsdom test locks the 30-retry ceiling; it passes on the old loop and the new one.
+- Local checks: sonarjs eslint on the touched files shows no new findings (AgentConfigPane about 9, AgentFormModal about 13 by Sonar's count); `tsc --noEmit` clean; full vitest 178 files, 2,602 tests passed. Only web code changed, so no Go or Python checks were needed.
